@@ -10,6 +10,7 @@ Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Spei
 - Lesende Darstellung der tatsächlichen HA-Schaltmeldungen getrennt von modellhaften Anforderungen; Aktualisierung ca. alle 10 s.
 - Messwertdiagnose mit Rohwert, Einheit, Meldezeit, Alter und Fehlergrund; W/kW und °C/°F werden normalisiert.
 - Lokal gespeichertes Entscheidungsprotokoll: bis zu 90 Tage und 10.000 Ereignisse (je nachdem, welche Grenze zuerst erreicht ist); die Oberfläche zeigt die neuesten 200.
+- Deutschsprachige Konfigurationsmaske und nach Themen gruppierte Optionen, keine fest eingebauten Anlagen-Entity-IDs.
 - Lesende Zuordnung von Temperatur-, Leistungs-, Binär- und Schaltentitäten.
 - Zwei unabhängige Solar-Differenzmodelle (3/2 K, je 60 s voreingestellt).
 - Temperaturbasierte Modellfreigabe für Überschussbeladung (beide Kellerzonen 55 °C über 10 min, Pause bei 52 °C).

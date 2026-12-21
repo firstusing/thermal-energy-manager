@@ -1,33 +1,40 @@
-"""Select actual local entities; no installation-specific IDs in the code."""
+"""Local config flow and grouped option forms; never writes to the plant."""
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
 from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS
 
+GROUPS = {
+    "storage": ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower",
+                "garage_load_pump", "garage_unload_pump", "layer_pump", "load_min", "load_pause",
+                "load_delay_s", "garage_volume", "energy_reference"),
+    "solar": ("collector_house", "collector_garage", "house_solar_pump", "garage_solar_pump",
+              "solar_house_on", "solar_house_off", "solar_house_start_s", "solar_house_stop_s",
+              "solar_garage_on", "solar_garage_off", "solar_garage_start_s", "solar_garage_stop_s"),
+    "sources": ("outdoor", "wood_active", "wood_pump", "oil_enable"),
+    "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump"),
+    "energy": ("grid_import", "grid_export", "power_stale_s"),
+    "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "startup_s"),
+}
 
-def entity_select(domain, device_class=None):
-    config = {"domain": domain}
-    if device_class:
-        config["device_class"] = device_class
-    return selector.EntitySelector(selector.EntitySelectorConfig(**config))
 
-
-def schema(values=None):
+def schema(values=None, keys=None):
     values = values or {}
     fields = {}
-    for roles, domain, dc in (
-        (TEMPERATURE_ROLES, "sensor", "temperature"),
-        (BINARY_ROLES, "binary_sensor", None),
-        (ACTOR_ROLES, "switch", None),
-        (POWER_ROLES, "sensor", "power"),
-    ):
+    for roles, domain in ((TEMPERATURE_ROLES, "sensor"), (BINARY_ROLES, "binary_sensor"),
+                          (ACTOR_ROLES, "switch"), (POWER_ROLES, "sensor")):
         for key in roles:
+            if keys is not None and key not in keys:
+                continue
             marker = vol.Optional(key, description={"suggested_value": values[key]}) if values.get(key) else vol.Optional(key)
-            fields[marker] = entity_select(domain, dc)
+            # Sensors lacking device_class (e.g. custom VBus sensors) remain selectable.
+            fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
     for key, default in DEFAULTS.items():
+        if keys is not None and key not in keys:
+            continue
         low, high = (0, 3600) if key.endswith("_s") else (0, 120)
-        if key == "stale_s":
+        if key in ("stale_s", "power_stale_s"):
             low, high = 30, 86400
         elif key == "garage_volume":
             low, high = 1, 100000
@@ -71,10 +78,36 @@ class ThermalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        return self.async_show_menu(step_id="init", menu_options=list(GROUPS))
+
+    async def _group(self, name, user_input):
+        current = {**DEFAULTS, **dict(self.config_entry.options or self.config_entry.data)}
+        keys = GROUPS[name]
         errors = {}
         if user_input is not None:
-            errors = errors_for(user_input)
+            # Remove only optional entities cleared in this group; preserve all other mappings.
+            candidate = {k: v for k, v in current.items() if k not in keys}
+            candidate.update(user_input)
+            errors = errors_for(candidate)
             if not errors:
-                return self.async_create_entry(title="", data=user_input)
-        values = user_input if user_input is not None else (self.config_entry.options or self.config_entry.data)
-        return self.async_show_form(step_id="init", data_schema=schema(values), errors=errors)
+                return self.async_create_entry(title="", data=candidate)
+            current = candidate
+        return self.async_show_form(step_id=name, data_schema=schema(current, keys), errors=errors)
+
+    async def async_step_storage(self, user_input=None):
+        return await self._group("storage", user_input)
+
+    async def async_step_solar(self, user_input=None):
+        return await self._group("solar", user_input)
+
+    async def async_step_sources(self, user_input=None):
+        return await self._group("sources", user_input)
+
+    async def async_step_circuits(self, user_input=None):
+        return await self._group("circuits", user_input)
+
+    async def async_step_energy(self, user_input=None):
+        return await self._group("energy", user_input)
+
+    async def async_step_diagnostics(self, user_input=None):
+        return await self._group("diagnostics", user_input)

@@ -12,6 +12,7 @@ Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenüb
 - Sensor-Plattform: Modellergebnisse und aggregierte Diagnose. Ein Sensorzustand ist kein Nachweis der realen Aktorwirkung. Das Modul Garage simuliert nur die Temperatur- und Zeitkomponente einer Beladeberechtigung, nicht die tatsächliche Ladeleistung oder eine Sicherheitsfreigabe.
 - Panel: admin-geschützte WebSocket-Schnittstelle, responsives Schema, Entscheidungen, Diagnose und Konfigurationsübersicht.
 - Journal: lokale persistente Zustands- und Entscheidungsereignisse, 90 Tage / höchstens 10.000, 200 im Panel.
+- Options Flow: nach Themen gruppiert, erhält die bisherigen Zuordnungen.
 - Kein Schreibpfad: keine Switch-Plattform, keine Dienste, keine Aktoraufrufe und kein produktiver Betriebsmodus.
 
 ## Vorgesehene Architektur
