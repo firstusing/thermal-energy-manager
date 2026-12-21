@@ -82,6 +82,19 @@ class CoordinatorPreview(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(d["garage_release"])
         self.assertEqual(len(d["age_warnings"]),5)
 
+    async def test_heat_pump_read_only(self):
+        c=self.make_coordinator(enabled=True)
+        d=await c._async_update_data()
+        hp=d["heat_pump"]
+        self.assertTrue(hp["enabled"])
+        self.assertTrue(hp["running"])
+        self.assertFalse(hp["enable"])
+        self.assertEqual(hp["cop"],2.22)
+        self.assertEqual(hp["nominal_electric_w"],900.0)
+        c.hass.states["heat_pump_running"]=reported("off",None,2)
+        d=await c._async_update_data()
+        self.assertIsNone(d["heat_pump"]["cop"])
+
     async def test_bad_temperature_does_not_get_used(self):
         c=self.make_coordinator()
         c.hass.states["cellar_upper"]=reported(893.8,"°C",800)

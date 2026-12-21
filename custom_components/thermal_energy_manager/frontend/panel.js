@@ -1,4 +1,4 @@
-/* Thermal Energy Manager 0.2.0 — only reads the authenticated snapshot. */
+/* Thermal Energy Manager 0.2.1 — only reads the authenticated snapshot. */
 const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const number = (v, digits=1) => typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}) : "—";
 const reading = (v, unit="", digits=1) => typeof v === "number" && Number.isFinite(v) ? `${number(v,digits)}${unit ? " "+unit : ""}` : "—";
@@ -93,6 +93,8 @@ class TEMPanel extends HTMLElement {
   }
   diagram(){
     const t=k=>esc(reading(this.val(k),"°C")+(this.older(k)?" *":""));
+    const hp=this.snapshot.data.heat_pump||{};
+    const hpState=hp.enabled?(hp.running==null?"Unbekannt":state(hp.running)):"Vorbereitet";
     const on=k=>esc(state(this.val(k)));
     const source=(x,y,w,h,title,role,temperature,ic)=>`<g><rect class="component" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/><text x="${x+12}" y="${y+20}" class="label">${esc(title)}</text><text x="${x+12}" y="${y+43}" class="value" fill="#e88b48">${temperature?t(role):on(role)}</text><text x="${x+12}" y="${y+h-9}" class="mini muted">${temperature?"Kollektorfühler":esc(ic)}</text></g>`;
     return `<div class="mobile-zones">${["cellar_upper","cellar_lower","garage_upper","garage_middle","garage_lower","collector_house","collector_garage","outdoor"].map(k=>`<div class="mobile-zone"><span class="caption">${esc(this.label(k))}</span><strong>${t(k)}</strong></div>`).join("")}</div><div class="schematic-wrap"><svg class="schematic diagram" viewBox="0 0 900 512" role="img" aria-label="Funktionale Anlagenübersicht mit aktuellen Temperatur- und Pumpenmeldungen">
@@ -101,6 +103,8 @@ class TEMPanel extends HTMLElement {
       ${this.pipe("house_solar_pump","M147 105 H239 V285 H285")} ${this.pump("house_solar_pump",239,139,"Solar Haus")}
       ${this.pipe("wood_pump","M157 267 H213 V326 H285")} ${this.pump("wood_pump",213,267,"Holz")}
       ${this.pipe("oil_enable","M157 182 H285")}
+      <path class="pipe ${hp.enabled?(hp.running===true&&!this.error&&this.snapshot.coordinator_ok?"running":hp.running===false?"":"unconfirmed"):"unconfirmed"} cool" d="M437 350 H558 V122"/>
+      <path class="pipe ${hp.enabled?(hp.running===true&&!this.error&&this.snapshot.coordinator_ok?"running":hp.running===false?"":"unconfirmed"):"unconfirmed"}" d="M477 122 V181 H437"/>
       ${this.pipe("layer_pump","M437 304 H493 V130 H437")} ${this.pump("layer_pump",493,212,"Schichtung")}
       ${this.pipe("garage_load_pump","M437 337 H617 V121 H688")}
       ${this.pipe("garage_unload_pump","M688 337 H637 V275 H437",true)}
@@ -117,6 +121,7 @@ class TEMPanel extends HTMLElement {
       <rect x="296" y="84" width="130" height="100" rx="9" class="zone hot"/>
       <text x="308" y="104" class="mini muted">OBEN</text><text x="308" y="138" class="value">${t("cellar_upper")}</text><text x="308" y="163" class="mini muted">Speicherfühler</text>
       <rect x="296" y="196" width="130" height="151" rx="9" class="zone cool"/><text x="308" y="218" class="mini muted">UNTEN</text><text x="308" y="259" class="value">${t("cellar_lower")}</text><text x="308" y="323" class="mini muted">Speicherfühler</text>
+      <g><rect x="454" y="48" width="124" height="74" rx="10" class="component"/><text x="466" y="68" class="label">Wärmepumpe</text><text x="466" y="89" class="label">${esc(hpState)}</text><text x="466" y="106" class="mini muted">${hp.enabled?"Betriebssignal":"Nicht eingebunden"}</text></g>
       ${source(688,45,171,67,"Solar Garage","collector_garage",true)}
       <rect x="688" y="115" width="174" height="244" rx="14" class="component"/>
       ${["garage_upper","garage_middle","garage_lower"].map((k,i)=>`<rect x="698" y="${125+i*75}" width="154" height="72" rx="7" class="zone ${["hot","mid","cool"][i]}"/><text x="709" y="${142+i*75}" class="mini muted">${["OBEN","MITTE","UNTEN"][i]}</text><text x="709" y="${173+i*75}" class="value">${t(k)}</text>`).join("")}
@@ -144,6 +149,14 @@ class TEMPanel extends HTMLElement {
     if(!notices.length)notices.push("Keine Hinweise in der aktuellen Momentaufnahme. Dies ist keine Sicherheitsfreigabe.");
     return notices.map(s=>`<div class="notice ${d.warnings?.length||d.invalid?.length||d.age_warnings?.length||this.snapshot.journal_error?"":"ok"}">${icon("shield")}<span>${esc(s)}</span></div>`).join("");
   }
+  heatPump(){
+    const h=this.snapshot.data.heat_pump||{};
+    const status=!h.enabled?"Vorbereitet · nicht eingebunden":h.running==null?"Betriebssignal unbekannt":h.running?"HA meldet Betrieb":"HA meldet Stillstand";
+    const temp=(v,role)=>reading(v,"°C")+(this.older(role)?" *":"");
+    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Wärmepumpe</h2><div class="caption">Hydraulik: Keller unten unten → WP → Keller oben unten</div></div><span class="tag ${h.enabled&&h.running===true?"good":h.enabled&&h.running==null?"warn":""}">${esc(status)}</span></div><div class="panel-body"><div class="config-grid">
+      <div><div class="caption">Installierte Nennwerte (Konfiguration)</div><div class="config-row"><span>Wärmeleistung</span><strong>${esc(reading(h.nominal_thermal_w,"W",0))}</strong></div><div class="config-row"><span>Elektrische Aufnahme</span><strong>${esc(reading(h.nominal_electric_w,"W",0))}</strong></div></div>
+      <div><div class="caption">Gemeldete Leistung / Temperatur</div><div class="config-row"><span>Elektrische Leistung</span><strong>${esc(reading(h.electric_w,"W",0))}</strong></div><div class="config-row"><span>Wärmeleistung</span><strong>${esc(reading(h.thermal_w,"W",0))}</strong></div><div class="config-row"><span>Eintritt / Austritt</span><strong>${esc(temp(h.inlet_c,"heat_pump_inlet"))} / ${esc(temp(h.outlet_c,"heat_pump_outlet"))}</strong></div><div class="config-row"><span>Momentanes Leistungsverhältnis (COP, rechnerisch)</span><strong>${esc(number(h.cop,2))}</strong></div><div class="config-row"><span>Freigabemeldung (kein Laufnachweis)</span><strong>${esc(h.enabled?state(h.enable):"Nicht eingebunden")}</strong></div></div>
+      </div><div class="caption" style="margin-top:10px">Nennwerte sind keine Messdaten. Keine Freigabe, keine Schaltung, keine automatische WP-Anforderung. ${h.enabled?"":'Monitoring später über die TEM-Integrationsoptionen aktivieren und Entitäten zuordnen.'}</div></div></section>`;
   }
   eventList(events){
     if(!events.length)return '<div class="empty">Keine passenden Ereignisse vorhanden.</div>';
@@ -151,11 +164,11 @@ class TEMPanel extends HTMLElement {
   }
   overview(){
     const d=this.snapshot.data;
-    const mapped=this.snapshot.roles.actor;
     const mapped=this.snapshot.roles.actor.filter(k=>k!=="heat_pump_enable"||d.heat_pump?.enabled);
     const active=mapped.filter(k=>d.values[k]===true).length;
     const known=mapped.filter(k=>typeof d.values[k]==="boolean").length;
     return `<div class="kpis">
+      ${this.kpi("Garage · Wärmereserve",number(d.garage_energy,1),"kWh",`Schätzung über ${number(this.snapshot.settings.energy_reference,0)} °C${["garage_upper","garage_middle","garage_lower"].some(k=>this.older(k))?" · Aktualität offen":""}`,"tank")}
       ${this.kpi("Keller oben",number(d.values.cellar_upper),"°C",this.older("cellar_upper")?"Letzte HA-Meldung · Aktualität offen":"HA-Messwert","heat")}
       ${this.kpi("Netzstromüberschuss",number(d.grid_surplus,0),"W",d.grid_surplus==null?"Netzmesswerte prüfen":"Rechnerisch aus Bezug und Einspeisung","energy")}
       ${this.kpi("Schaltmeldungen Ein",known?active+" / "+known:"—","","Nur bekannte Aktor-Zustände","pump")}
@@ -163,6 +176,7 @@ class TEMPanel extends HTMLElement {
     <div class="main-grid"><section class="panel"><div class="panel-head"><div><h2>Anlagenübersicht</h2><div class="caption">HA-Messwerte · funktionale Verbindungen</div></div><span class="tag">Nur lesend</span></div>${this.diagram()}</section>
     <div class="side"><section class="panel"><div class="panel-head"><h2>Modellentscheidungen</h2></div><div class="panel-body">${this.decision("solar_house","Solar Haus","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_house_delta,"K"))}</div>${this.decision("solar_garage","Solar Garage","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_garage_delta,"K"))}</div>${this.decision("garage_release","Garagebeladung","tank")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Messwertdiagnose</h2><button class="btn" data-action="tab" data-value="diagnostics">Details</button></div><div class="panel-body">${this.warningPanel()}</div></section></div></div>
+    ${this.heatPump()}
     <div class="bottom"><section class="panel"><div class="panel-head"><h2>Pumpen und Aktoren</h2><span class="caption">Gemeldete Zustände</span></div><div class="panel-body pumps">${mapped.map(k=>`<div class="pump-row"><div class="labelgroup">${icon(k==="oil_enable"?"heat":"pump")}<span>${esc(this.label(k))}</span></div>${this.tag(this.val(k))}</div>`).join("")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Letzte Ereignisse</h2><button class="btn" data-action="tab" data-value="log">Protokoll</button></div><div class="panel-body">${this.eventList((this.snapshot.events||[]).slice(0,6))}</div></section></div>`;
   }
@@ -172,7 +186,6 @@ class TEMPanel extends HTMLElement {
     return `<section class="panel"><div class="panel-head"><div><h2>Entscheidungsprotokoll</h2><div class="caption">${esc(this.snapshot.event_count)} lokale Einträge · maximal 90 Tage / 10.000 Ereignisse · letzte 200 angezeigt</div></div></div><div class="panel-body"><div class="filters">${[["all","Alle"],["model","Modell"],["warnings","Warnungen"],["switch","Schaltmeldungen"]].map(([k,l])=>`<button class="btn ${this.filter===k?"selected":""}" data-action="filter" data-value="${k}">${l}</button>`).join("")}</div>${this.eventList(events)}</div></section>`;
   }
   diagnostics(){
-    const d=this.snapshot.data, rows=Object.entries(d.readings||{});
     const d=this.snapshot.data, rows=Object.entries(d.readings||{}).filter(([k])=>!k.startsWith("heat_pump_")||d.heat_pump?.enabled);
     const valid=rows.filter(([k,r])=>r.entity&&d.values[k]!==null).length;
     const unassigned=rows.filter(([k,r])=>!r.entity).length;
@@ -189,10 +202,10 @@ class TEMPanel extends HTMLElement {
       ["Speicher",["load_min","load_pause","load_delay_s","garage_volume","energy_reference"]],
       ["Solar Haus",["solar_house_on","solar_house_off","solar_house_start_s","solar_house_stop_s"]],
       ["Solar Garage",["solar_garage_on","solar_garage_off","solar_garage_start_s","solar_garage_stop_s"]],
-      ["Diagnose",["cellar_warning","garage_warning","stale_s","power_stale_s","startup_s"]]
+      ["Wärmepumpe",["heat_pump_enabled","heat_pump_nominal_electric","heat_pump_nominal_thermal"]],
       ["Diagnose",["cellar_warning","garage_warning","stale_s","temperature_strict_age","power_stale_s","startup_s"]]
     ];
-    return `<section class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>Konfiguration</h2><div class="caption">Parameter und Entitätszuordnung werden in den Integrationsoptionen bearbeitet.</div></div><a class="btn primary" href="/config/integrations/integration/thermal_energy_manager">${icon("setting")} Integration öffnen</a></div><div class="panel-body"><div class="caption">Die vorhandenen Zuordnungen aus v0.1.0 bleiben erhalten. Die Konfigurationsbereiche Speicher, Solarthermie, Wärmeerzeuger, Heizkreise, Netzstrom und Diagnose sind getrennt auswählbar. Entitäten sind optional.</div></div></section><div class="config-grid">${groups.map(([name,keys])=>`<section class="panel"><div class="panel-head"><h2>${esc(name)}</h2></div><div class="panel-body">${keys.map(k=>`<div class="config-row"><span>${esc(this.label(k))}</span><span>${esc(number(cfg[k],Number.isInteger(cfg[k])?0:1))}</span></div>`).join("")}</div></section>`).join("")}</div>`;
+    return `<section class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>Konfiguration</h2><div class="caption">Parameter und Entitätszuordnung werden in den Integrationsoptionen bearbeitet.</div></div><a class="btn primary" href="/config/integrations/integration/thermal_energy_manager">${icon("setting")} Integration öffnen</a></div><div class="panel-body"><div class="caption">Die vorhandenen Zuordnungen aus v0.1.0 bleiben erhalten. Die Konfigurationsbereiche Speicher, Solarthermie, Wärmeerzeuger, Wärmepumpe, Heizkreise, Netzstrom und Diagnose sind getrennt auswählbar. Entitäten sind optional.</div></div></section><div class="config-grid">${groups.map(([name,keys])=>`<section class="panel"><div class="panel-head"><h2>${esc(name)}</h2></div><div class="panel-body">${keys.map(k=>`<div class="config-row"><span>${esc(this.label(k))}</span><span>${esc(typeof cfg[k]==="boolean"?(cfg[k]?"Ja":"Nein"):number(cfg[k],Number.isInteger(cfg[k])?0:1))}</span></div>`).join("")}</div></section>`).join("")}</div>`;
   }
   render(){
     const d=this.snapshot?.data;
@@ -201,7 +214,7 @@ class TEMPanel extends HTMLElement {
     const nav=[["overview","Übersicht","grid"],["log","Entscheidungen","list"],["diagnostics","Diagnose","shield"],["config","Konfiguration","setting"]];
     const body=!this.snapshot?'<div class="panel loading">Warte auf TEM-Messwerte …</div>':this.tab==="log"?this.log():this.tab==="diagnostics"?this.diagnostics():this.tab==="config"?this.config():this.overview();
     this.shadowRoot.innerHTML=`<style>${CSS}</style><main class="shell">
-      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.2.0")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
+      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.2.1")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
       ${bad?`<div class="global-error"><strong>Aktuelle Daten nicht bestätigt.</strong> ${esc(this.error||"Letzte Koordinator-Aktualisierung fehlgeschlagen.")} ${d?"Die letzte Momentaufnahme wird noch angezeigt.":""}</div>`:""}
       <nav class="tabs" aria-label="TEM Bereiche" role="tablist">${nav.map(([key,label,ic])=>`<button class="nav" role="tab" aria-selected="${this.tab===key}" data-action="tab" data-value="${key}">${icon(ic)}${label}</button>`).join("")}</nav>
       ${body}<div class="foot">Keine Schaltbefehle · Keine Freigabe sicherheitsrelevanter Funktionen · Nur Modell- und HA-Messwerte</div>

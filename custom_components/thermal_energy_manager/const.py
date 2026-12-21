@@ -3,14 +3,16 @@ DOMAIN = "thermal_energy_manager"
 TEMPERATURE_ROLES = (
     "cellar_upper", "cellar_lower", "garage_upper", "garage_middle",
     "garage_lower", "collector_house", "collector_garage", "outdoor",
+    "heat_pump_inlet", "heat_pump_outlet",
 )
-BINARY_ROLES = ("wood_active",)
+BINARY_ROLES = ("wood_active", "heat_pump_running")
 ACTOR_ROLES = (
     "oil_enable", "wood_pump", "house_solar_pump", "garage_solar_pump",
     "garage_load_pump", "garage_unload_pump", "layer_pump",
-    "heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump",
+    "heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump", "heat_pump_enable",
 )
-POWER_ROLES = ("grid_import", "grid_export")
+POWER_ROLES = ("grid_import", "grid_export", "heat_pump_electric", "heat_pump_thermal")
+HEAT_PUMP_ROLES = ("heat_pump_inlet", "heat_pump_outlet", "heat_pump_running", "heat_pump_enable", "heat_pump_electric", "heat_pump_thermal")
 DEFAULTS = {
     "solar_house_on": 3.0, "solar_house_off": 2.0,
     "solar_house_start_s": 60, "solar_house_stop_s": 60,
@@ -20,10 +22,24 @@ DEFAULTS = {
     "cellar_warning": 75.0, "garage_warning": 85.0,
     "stale_s": 180, "power_stale_s": 180, "startup_s": 60,
     "garage_volume": 861.0, "energy_reference": 45.0,
+    "temperature_strict_age": False, "heat_pump_enabled": False,
+    "heat_pump_nominal_electric": 900.0, "heat_pump_nominal_thermal": 2000.0,
 }
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 PANEL_PATH = "thermal-energy-manager"
 ROLE_LABELS = {'cellar_upper': 'Keller oben', 'cellar_lower': 'Keller unten', 'garage_upper': 'Garage oben', 'garage_middle': 'Garage Mitte', 'garage_lower': 'Garage unten', 'collector_house': 'Kollektor Haus', 'collector_garage': 'Kollektor Garage', 'outdoor': 'Außentemperatur', 'wood_active': 'Feststoff aktiv', 'oil_enable': 'Ölbrenner-Freigabe', 'wood_pump': 'Feststoffpumpe', 'house_solar_pump': 'Solarpumpe Haus', 'garage_solar_pump': 'Solarpumpe Garage', 'garage_load_pump': 'Transferpumpe zur Garage', 'garage_unload_pump': 'Transferpumpe von Garage', 'layer_pump': 'Schichtpumpe', 'heating_pump_1': 'Heizkreis 1', 'heating_pump_2': 'Heizkreis 2', 'heating_pump_3': 'Heizkreis 3', 'dhw_pump': 'Warmwasser-Zirkulation', 'grid_import': 'Netzbezug', 'grid_export': 'Netzeinspeisung', 'solar_house_on': 'Haus Ein-Differenz (K)', 'solar_house_off': 'Haus Aus-Differenz (K)', 'solar_house_start_s': 'Haus Ein-Verzögerung (s)', 'solar_house_stop_s': 'Haus Aus-Verzögerung (s)', 'solar_garage_on': 'Garage Ein-Differenz (K)', 'solar_garage_off': 'Garage Aus-Differenz (K)', 'solar_garage_start_s': 'Garage Ein-Verzögerung (s)', 'solar_garage_stop_s': 'Garage Aus-Verzögerung (s)', 'load_min': 'Keller Beladefreigabe (°C)', 'load_pause': 'Keller Beladepause (°C)', 'load_delay_s': 'Beladeverzögerung (s)', 'cellar_warning': 'Keller Warnschwelle (°C)', 'garage_warning': 'Garage Warnschwelle (°C)', 'stale_s': 'Maximales Alter HA-Messwert (s)', 'startup_s': 'Initialisierungszeit (s)', 'garage_volume': 'Garage Volumen (l, Annahme)', 'energy_reference': 'Wärmereserve Referenz (°C)', 'power_stale_s': 'Maximales Alter Netzleistung (s)'}
+
+ROLE_LABELS.update({
     "temperature_strict_age": "Temperatur-Altersgrenze strikt anwenden (Modell)",
     "stale_s": "Temperatur-Meldealter: Hinweis ab (s)",
+    "heat_pump_enabled": "Wärmepumpen-Monitoring aktiv",
+    "heat_pump_inlet": "WP Eintritt (aus Keller unten)",
+    "heat_pump_outlet": "WP Austritt (zu Keller oben)",
+    "heat_pump_running": "WP tatsächliches Betriebssignal",
+    "heat_pump_enable": "WP Freigabemeldung",
+    "heat_pump_electric": "WP gemessene elektrische Leistung",
+    "heat_pump_thermal": "WP gemessene Wärmeleistung",
+    "heat_pump_nominal_electric": "WP Nennaufnahme (W)",
+    "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)",
+})

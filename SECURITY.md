@@ -1,6 +1,6 @@
 # Sicherheit
 
-TEM 0.2.0 ist ein **rein lesendes Simulationsprojekt**. Bestehende Steuerungen und hardwareseitige Schutzfunktionen bleiben unverändert. Es gibt keinen Schaltpfad und keine Freigabemöglichkeit für automatische Anlagensteuerung.
+TEM 0.2.1 ist ein **rein lesendes Simulationsprojekt**. Bestehende Steuerungen und hardwareseitige Schutzfunktionen bleiben unverändert. Es gibt keinen Schaltpfad und keine Freigabemöglichkeit für automatische Anlagensteuerung.
 
 Vor späterem produktivem Betrieb müssen insbesondere folgende Bedingungen fachlich überprüft werden:
 - Feststoffkessel: unabhängige reguläre Wärmeabfuhr auch bei HA-/Netzwerkausfall, Sicherheit bei Stromausfall, thermische Ablaufsicherung, Drucksicherung, Herstelleranforderungen an Rücklauftemperatur.

@@ -41,10 +41,21 @@
           "load_delay_s": "Beladeverzögerung (s)",
           "cellar_warning": "Keller Warnschwelle (°C)",
           "garage_warning": "Garage Warnschwelle (°C)",
+          "stale_s": "Temperatur-Meldealter: Hinweis ab (s)",
           "startup_s": "Initialisierungszeit (s)",
           "garage_volume": "Garage Volumen (l, Annahme)",
           "energy_reference": "Wärmereserve Referenz (°C)",
-          "power_stale_s": "Maximales Alter Netzleistung (s)"
+          "power_stale_s": "Maximales Alter Netzleistung (s)",
+          "heat_pump_enabled": "Wärmepumpen-Monitoring aktiv",
+          "heat_pump_inlet": "WP Eintritt (aus Keller unten)",
+          "heat_pump_outlet": "WP Austritt (zu Keller oben)",
+          "heat_pump_running": "WP tatsächliches Betriebssignal",
+          "heat_pump_enable": "WP Freigabemeldung",
+          "heat_pump_electric": "WP gemessene elektrische Leistung",
+          "heat_pump_thermal": "WP gemessene Wärmeleistung",
+          "heat_pump_nominal_electric": "WP Nennaufnahme (W)",
+          "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)",
+          "temperature_strict_age": "Temperatur-Altersgrenze strikt anwenden (Modell)"
         }
       }
     },
@@ -66,7 +77,8 @@
           "sources": "Wärmeerzeuger",
           "circuits": "Heizkreise und Warmwasser",
           "energy": "Netzstrom und PV",
-          "diagnostics": "Messwertdiagnose"
+          "diagnostics": "Messwertdiagnose",
+          "heat_pump": "Wärmepumpe"
         }
       },
       "storage": {
@@ -146,6 +158,19 @@
           "temperature_strict_age": "Temperatur-Altersgrenze strikt anwenden (Modell)"
         }
       },
+      "heat_pump": {
+        "title": "Wärmepumpe – Monitoring",
+        "description": "Optionales, rein lesendes Modul. Nennleistungen sind keine Messwerte. Freigabe und tatsächliches Betriebssignal getrennt zuordnen. Kein Schaltpfad.",
+        "data": {
+          "heat_pump_enabled": "Wärmepumpen-Monitoring aktiv",
+          "heat_pump_inlet": "WP Eintritt (aus Keller unten)",
+          "heat_pump_outlet": "WP Austritt (zu Keller oben)",
+          "heat_pump_running": "WP tatsächliches Betriebssignal",
+          "heat_pump_enable": "WP Freigabemeldung",
+          "heat_pump_electric": "WP gemessene elektrische Leistung",
+          "heat_pump_thermal": "WP gemessene Wärmeleistung",
+          "heat_pump_nominal_electric": "WP Nennaufnahme (W)",
+          "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)"
         }
       }
     },

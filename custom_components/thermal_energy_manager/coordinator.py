@@ -48,6 +48,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
     def read(self, key, kind, utc):
         entity = self.config.get(key)
         detail = {"entity": entity, "raw": None, "unit": None, "reported_at": None, "age_s": None}
+        if key in HEAT_PUMP_ROLES and not self.config["heat_pump_enabled"]:
+            detail["entity"] = None
+            return None, "Wärmepumpen-Monitoring deaktiviert", detail
         if not entity:
             return None, "Nicht konfiguriert", detail
         state = self.hass.states.get(entity)
@@ -191,12 +194,22 @@ class ThermalCoordinator(DataUpdateCoordinator):
         surplus = None
         if values["grid_import"] is not None and values["grid_export"] is not None:
             surplus = round(max(0, values["grid_export"]-values["grid_import"]), 1)
+        hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
+              "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
+              "thermal_w": values["heat_pump_thermal"], "inlet_c": values["heat_pump_inlet"],
+              "outlet_c": values["heat_pump_outlet"], "nominal_electric_w": cfg["heat_pump_nominal_electric"],
+              "nominal_thermal_w": cfg["heat_pump_nominal_thermal"]}
+        cop = (finite_number(hp["thermal_w"] / hp["electric_w"])
+                     if hp["running"] is True and hp["thermal_w"] is not None
+                     and hp["electric_w"] is not None and hp["electric_w"] > 0 else None)
+        hp["cop"] = round(cop, 2) if cop is not None else None
         data = {
             "values": values, "quality": quality, "readings": readings, "initializing": initializing,
             "solar_house_delta": deltas["house"], "solar_garage_delta": deltas["garage"],
             "solar_house_demand": demands["house"], "solar_garage_demand": demands["garage"],
             "garage_release": release, "garage_energy": energy, "grid_surplus": surplus, "decisions": decisions,
-            "warnings": warning, "invalid": invalid, "updated_at": utc.isoformat(),
+            "warnings": warning, "invalid": invalid, "age_warnings": age_warnings,
+            "heat_pump": hp, "updated_at": utc.isoformat(),
         }
         self._log(data, utc)
         return data

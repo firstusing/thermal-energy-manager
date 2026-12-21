@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.2.1 — Messwertalter und Wärmepumpen-Vorbereitung
+
+- Temperaturmeldungen werden nach Ablauf der Meldealter-Hinweisschwelle nicht mehr aus der Anzeige entfernt. Unklare Aktualität bleibt sichtbar; optional strikte Altersprüfung in Modellrechnungen.
+- Leistungssensoren bleiben streng altersgeprüft; unbekannte oder unplausible Werte bleiben unbekannt.
+- Wärmepumpe im Schema mit eigenem Konfigurations- und Statusbereich, standardmäßig deaktiviert, Nennwerte 900/2.000 W. Optionale echte Messwerte und getrennte Betriebs-/Freigabemeldungen.
+- Regressionstests für ältere Temperaturwerte, getrennte Altersprüfung, Netzsensor-Ausfall und Wärmepumpen-Monitoring. Kein Schaltpfad.
+
 ## 0.2.0 — zentrale Oberfläche und Diagnose
 
 - Admin-Seitenleistenpanel mit Anlagenbild, Modellentscheidungen, Diagnose und Konfigurationsübersicht.

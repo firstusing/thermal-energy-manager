@@ -1,6 +1,6 @@
 # Thermal Energy Manager (TEM)
 
-**Version 0.2.0 – experimentelle, ausschließlich lesende Entwicklungsversion**
+**Version 0.2.1 – experimentelle, ausschließlich lesende Entwicklungsversion**
 
 Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Diese Version zeigt ausschließlich Messwerte und modellhafte Anforderungen an. Sie ersetzt keine vorhandenen Automationen und sendet keine Aktor-Schaltbefehle.
 
@@ -10,6 +10,7 @@ Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Spei
 - Lesende Darstellung der tatsächlichen HA-Schaltmeldungen getrennt von modellhaften Anforderungen; Aktualisierung ca. alle 10 s.
 - Messwertdiagnose mit Rohwert, Einheit, Meldezeit, Alter und Fehlergrund; W/kW und °C/°F werden normalisiert.
 - Ältere HA-Temperaturmeldungen bleiben in der Anzeige erhalten, sofern Wert und Einheit plausibel sind. Die Aktualität ist dann offen; betroffene Modelle sind gekennzeichnet (Simulation). Optional kann die Altersgrenze für Modellberechnungen strikt angewendet werden. Die Netzleistungsprüfung bleibt unverändert streng.
+- Optionales Wärmepumpen-Monitoring (standardmäßig deaktiviert), hydraulisch Keller unten unten → Wärmepumpe → Keller oben unten. Konfigurierbare Nennwerte 900 W elektrisch / 2.000 W thermisch; optionale Entitäten für Ein-/Austritt, Betrieb, Freigabe und gemessene Leistung. Keine Leistungsangaben werden aus Nennwerten als Messdaten erfunden.
 - Lokal gespeichertes Entscheidungsprotokoll: bis zu 90 Tage und 10.000 Ereignisse (je nachdem, welche Grenze zuerst erreicht ist); die Oberfläche zeigt die neuesten 200.
 - Deutschsprachige Konfigurationsmaske und nach Themen gruppierte Optionen, keine fest eingebauten Anlagen-Entity-IDs.
 - Lesende Zuordnung von Temperatur-, Leistungs-, Binär- und Schaltentitäten.
@@ -33,9 +34,9 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 7. Parameter und Entitätszuordnung sind in den Optionen der Integration änderbar.
 8. Die erzeugten Entities erscheinen beim Gerät „Thermal Energy Manager“. Das TEM-Panel ist in der Seitenleiste für Administratoren sichtbar. Die Konfigurationsansicht verlinkt auf die nativen HA-Integrationsoptionen.
 
-### Update von 0.1.0
+### Update von 0.1.0 / 0.2.0
 
-- Dateien im Repository aktualisieren, eine Version 0.2.0 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
+- Dateien im Repository aktualisieren, eine Version 0.2.1 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
 - Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
@@ -53,7 +54,7 @@ node --check custom_components/thermal_energy_manager/frontend/panel.js
 node tests/test_frontend.cjs
 ```
 
-Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.2.0 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.2.1 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
 
 ## Dokumentation
 

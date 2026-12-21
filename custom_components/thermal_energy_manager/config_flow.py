@@ -3,7 +3,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES
 
 GROUPS = {
     "storage": ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower",
@@ -13,6 +13,7 @@ GROUPS = {
               "solar_house_on", "solar_house_off", "solar_house_start_s", "solar_house_stop_s",
               "solar_garage_on", "solar_garage_off", "solar_garage_start_s", "solar_garage_stop_s"),
     "sources": ("outdoor", "wood_active", "wood_pump", "oil_enable"),
+    "heat_pump": ("heat_pump_enabled", *HEAT_PUMP_ROLES, "heat_pump_nominal_electric", "heat_pump_nominal_thermal"),
     "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump"),
     "energy": ("grid_import", "grid_export", "power_stale_s"),
     "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "temperature_strict_age", "startup_s"),
@@ -39,6 +40,8 @@ def schema(values=None, keys=None):
         low, high = (0, 3600) if key.endswith("_s") else (0, 120)
         if key in ("stale_s", "power_stale_s"):
             low, high = 30, 86400
+        elif key.startswith("heat_pump_nominal_"):
+            low, high = 1, 100000
         elif key == "garage_volume":
             low, high = 1, 100000
         elif key == "energy_reference":
@@ -105,6 +108,9 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_sources(self, user_input=None):
         return await self._group("sources", user_input)
+
+    async def async_step_heat_pump(self, user_input=None):
+        return await self._group("heat_pump", user_input)
 
     async def async_step_circuits(self, user_input=None):
         return await self._group("circuits", user_input)

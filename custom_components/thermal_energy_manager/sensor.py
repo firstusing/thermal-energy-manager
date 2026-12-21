@@ -2,7 +2,7 @@
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.device_registry import DeviceInfo
-from .const import DOMAIN
+from .const import DOMAIN, VERSION
 
 
 DESCRIPTIONS = (
@@ -32,7 +32,7 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"{entry_id}_{self.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)}, name="Thermal Energy Manager",
-            manufacturer="TEM", model="Schreibgeschützte Vorschau", sw_version="0.2.0")
+            manufacturer="TEM", model="Schreibgeschützte Vorschau", sw_version=VERSION)
         if self.key in ("solar_house_delta", "solar_garage_delta", "garage_energy", "grid_surplus"):
             self._attr_state_class = "measurement"
 
