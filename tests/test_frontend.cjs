@@ -16,7 +16,13 @@ const snapshot={data:{values,initializing:false,readings:Object.fromEntries(Obje
 (async()=>{
 const panel=new Panel();
 panel._hass={callWS:async req=>{assert.equal(req.type,"thermal_energy_manager/snapshot");return snapshot;}};
+snapshot.data.age_warnings=["cellar_upper","garage_middle"];
+snapshot.data.quality.cellar_upper="Ältere HA-Meldung; Aktualität nicht bestätigt";
+snapshot.data.decisions.solar_house.age_unconfirmed=true;
 await panel.refresh();
+assert.match(panel.shadowRoot.innerHTML,/57,4 °C \*/);
+assert.match(panel.shadowRoot.innerHTML,/Aktualität offen/);
+assert.match(panel.shadowRoot.innerHTML,/Unverifizierte Simulation/);
 assert.match(panel.shadowRoot.innerHTML,/Anlagenübersicht/);
 assert.match(panel.shadowRoot.innerHTML,/25,9/);
 assert.match(panel.shadowRoot.innerHTML,/53,3/);
@@ -28,6 +34,10 @@ panel.tab="diagnostics";panel.diagnosticFilter="power";panel.render();
 assert.match(panel.shadowRoot.innerHTML,/Netzeinspeisung &lt;script&gt;/);
 assert.doesNotMatch(panel.shadowRoot.innerHTML,/<script>alert/);
 assert.match(panel.shadowRoot.innerHTML,/HA-Messwert veraltet/);
+panel.diagnosticFilter="older";panel.render();
+assert.match(panel.shadowRoot.innerHTML,/sensor.cellar_upper/);
+assert.doesNotMatch(panel.shadowRoot.innerHTML,/sensor.grid_export/);
+assert.match(panel.shadowRoot.innerHTML,/Ältere HA-Meldung/);
 panel.tab="config";panel.render();
 assert.match(panel.shadowRoot.innerHTML,/Integration öffnen/);
 panel.tab="overview";panel._hass={callWS:async()=>{throw new Error("Offline");}};await panel.refresh();

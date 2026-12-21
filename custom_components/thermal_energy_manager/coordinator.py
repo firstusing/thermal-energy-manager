@@ -7,10 +7,10 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS
-from .core import Differential, StorageRelease, estimated_energy
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES
+from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
-from .readings import normalize_reading
+from .readings import normalize_reading, AGE_UNCONFIRMED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,16 +73,16 @@ class ThermalCoordinator(DataUpdateCoordinator):
             # Do not log every changing numerical value or countdown.
             label = {"solar_house": "Solar Haus", "solar_garage": "Solar Garage",
                      "garage_release": "Garagebeladung"}[key]
-            observe(key, (status["state"], status["reason"]), f"{label} – Modellentscheidung",
+            observe(key, (status["state"], status["reason"], status.get("age_unconfirmed")), f"{label} – Modellentscheidung",
                     status["detail"], "info")
         for role, quality in data["quality"].items():
-            if not self.config.get(role):
+            if not data["readings"][role]["entity"]:
                 continue
-            bad = role in data["invalid"]
+            bad = role in data["invalid"] or role in data["age_warnings"]
             observe(f"quality:{role}", quality, f"Messwert: {ROLE_LABELS[role]}",
                     quality, "warning" if bad else "info")
         for role in (*ACTOR_ROLES, *BINARY_ROLES):
-            if self.config.get(role):
+            if data["readings"][role]["entity"]:
                 value = data["values"][role]
                 observe(f"switch:{role}", value, switch_label(role),
                         "HA meldet EIN" if value is True else "HA meldet AUS" if value is False else "Schaltmeldung unbekannt")
@@ -91,7 +91,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             if warning or f"warning:{role}" in self.journal.previous:
                 label = ROLE_LABELS.get(role, "Feststoffpumpe")
                 unknown = (data["values"]["wood_active"] is None if role == "wood_pump_unconfirmed"
-                           else data["values"][role] is None)
+                           else data["values"][role] is None or role in data["age_warnings"])
                 if warning:
                     status, detail, level = "active", ("Warnschwelle erreicht" if role != "wood_pump_unconfirmed"
                         else "Feststoffsignal aktiv, Pumpenschaltmeldung nicht bestätigt"), "warning"
@@ -115,11 +115,17 @@ class ThermalCoordinator(DataUpdateCoordinator):
                             (ACTOR_ROLES, "switch"), (POWER_ROLES, "power")):
             for role in roles:
                 values[role], quality[role], readings[role] = self.read(role, kind, utc)
+        # A long unchanged HA report is not proof of dropout or of live telemetry.
+        age_warnings = [key for key, reason in quality.items() if reason == AGE_UNCONFIRMED]
+        model_values = dict(values)
+        if cfg["temperature_strict_age"]:
+            for key in age_warnings:
+                model_values[key] = None
         initializing = now-self.started < cfg["startup_s"]
         demands, deltas, decisions = {}, {}, {}
         for channel, destination in (("house", "cellar_lower"), ("garage", "garage_lower")):
-            roof = values[f"collector_{channel}"]
-            store = values[destination]
+            roof = model_values[f"collector_{channel}"]
+            store = model_values[destination]
             delta = roof-store if roof is not None and store is not None else None
             deltas[channel] = round(delta, 1) if delta is not None else None
             model = self.solar[channel]
@@ -140,11 +146,15 @@ class ThermalCoordinator(DataUpdateCoordinator):
                 reason, detail = "demand", "Solar-Differenzmodell fordert Wärmeübertragung an."
             else:
                 reason, detail = "no_demand", "Keine normale Solar-Modellanforderung."
-            decisions[f"solar_{channel}"] = {"state": value, "reason":reason, "detail":detail, "remaining_s":remaining}
+            older = any(k in age_warnings for k in (f"collector_{channel}", destination))
+            if older:
+                detail += (" Strikte Altersprüfung: kein Modellwert." if cfg["temperature_strict_age"]
+                           else " Ältere HA-Temperaturmeldung; nur unverifizierte Simulation.")
+            decisions[f"solar_{channel}"] = {"state": value, "reason":reason, "detail":detail, "remaining_s":remaining, "age_unconfirmed":older}
         renewable = values["wood_active"]
         if values["house_solar_pump"] is True and demands["house"] is True:
             renewable = True
-        upper, lower = values["cellar_upper"], values["cellar_lower"]
+        upper, lower = model_values["cellar_upper"], model_values["cellar_lower"]
         release = self.release.update(upper, lower, None if initializing else renewable, now,
                                       cfg["load_min"], cfg["load_pause"], cfg["load_delay_s"])
         remaining = None
@@ -161,16 +171,22 @@ class ThermalCoordinator(DataUpdateCoordinator):
             reason, detail = "load_timer", "Beide Kellertemperaturen erfüllen die Mindesttemperatur; Wartezeit läuft."
         else:
             reason, detail = "too_cold", "Beide Kellerzonen müssen die Mindesttemperatur durchgehend erreichen."
-        decisions["garage_release"] = {"state":release,"reason":reason,"detail":detail,"remaining_s":remaining}
+        older = any(k in age_warnings for k in ("cellar_upper", "cellar_lower")) or (
+            values["wood_active"] is not True and values["house_solar_pump"] is True
+            and decisions["solar_house"]["age_unconfirmed"])
+        if older:
+            detail += (" Strikte Altersprüfung für ältere Temperaturwerte aktiv." if cfg["temperature_strict_age"]
+                       else " Ältere HA-Meldung; die Zeitbedingung ist keine bestätigte durchgehende Messung.")
+        decisions["garage_release"] = {"state":release,"reason":reason,"detail":detail,"remaining_s":remaining,"age_unconfirmed":older}
         warning = []
         for role in ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower"):
             value = values[role]
             if value is not None and value >= cfg["cellar_warning" if role.startswith("cellar") else "garage_warning"]:
                 warning.append(role)
-        invalid = [key for key, status in quality.items() if self.config.get(key) and values[key] is None]
+        invalid = [key for key in quality if readings[key]["entity"] and values[key] is None]
         if values["wood_active"] is True and values["wood_pump"] is not True:
             warning.append("wood_pump_unconfirmed")
-        energy = estimated_energy([values[k] for k in ("garage_upper", "garage_middle", "garage_lower")],
+        energy = estimated_energy([model_values[k] for k in ("garage_upper", "garage_middle", "garage_lower")],
                                   cfg["garage_volume"], cfg["energy_reference"])
         surplus = None
         if values["grid_import"] is not None and values["grid_export"] is not None:

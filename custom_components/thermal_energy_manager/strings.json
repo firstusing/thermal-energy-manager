@@ -41,7 +41,6 @@
           "load_delay_s": "Beladeverzögerung (s)",
           "cellar_warning": "Keller Warnschwelle (°C)",
           "garage_warning": "Garage Warnschwelle (°C)",
-          "stale_s": "Maximales Alter HA-Messwert (s)",
           "startup_s": "Initialisierungszeit (s)",
           "garage_volume": "Garage Volumen (l, Annahme)",
           "energy_reference": "Wärmereserve Referenz (°C)",
@@ -138,12 +137,15 @@
       },
       "diagnostics": {
         "title": "Messwertdiagnose",
-        "description": "Änderungen werden lokal gespeichert. Keine Aktorsteuerung.",
+        "description": "Eine ältere HA-Meldung kann einen unveränderten Messwert bedeuten. Standard: Wert mit Hinweis weiter anzeigen und nur für Simulation nutzen. Strikte Prüfung sperrt ältere Temperaturen in Modellberechnungen. Netzleistungswerte werden weiterhin streng geprüft.",
         "data": {
           "cellar_warning": "Keller Warnschwelle (°C)",
           "garage_warning": "Garage Warnschwelle (°C)",
-          "stale_s": "Maximales Alter HA-Messwert (s)",
-          "startup_s": "Initialisierungszeit (s)"
+          "stale_s": "Temperatur-Meldealter: Hinweis ab (s)",
+          "startup_s": "Initialisierungszeit (s)",
+          "temperature_strict_age": "Temperatur-Altersgrenze strikt anwenden (Modell)"
+        }
+      },
         }
       }
     },

@@ -9,6 +9,7 @@ Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Spei
 - Zentrale deutschsprachige Seitenleiste **Thermal Energy Manager** (nur für HA-Administratoren) mit Live-Anlagenbild, Übersicht, Entscheidungen, Diagnose und Konfiguration.
 - Lesende Darstellung der tatsächlichen HA-Schaltmeldungen getrennt von modellhaften Anforderungen; Aktualisierung ca. alle 10 s.
 - Messwertdiagnose mit Rohwert, Einheit, Meldezeit, Alter und Fehlergrund; W/kW und °C/°F werden normalisiert.
+- Ältere HA-Temperaturmeldungen bleiben in der Anzeige erhalten, sofern Wert und Einheit plausibel sind. Die Aktualität ist dann offen; betroffene Modelle sind gekennzeichnet (Simulation). Optional kann die Altersgrenze für Modellberechnungen strikt angewendet werden. Die Netzleistungsprüfung bleibt unverändert streng.
 - Lokal gespeichertes Entscheidungsprotokoll: bis zu 90 Tage und 10.000 Ereignisse (je nachdem, welche Grenze zuerst erreicht ist); die Oberfläche zeigt die neuesten 200.
 - Deutschsprachige Konfigurationsmaske und nach Themen gruppierte Optionen, keine fest eingebauten Anlagen-Entity-IDs.
 - Lesende Zuordnung von Temperatur-, Leistungs-, Binär- und Schaltentitäten.
@@ -16,7 +17,7 @@ Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Spei
 - Temperaturbasierte Modellfreigabe für Überschussbeladung (beide Kellerzonen 55 °C über 10 min, Pause bei 52 °C).
 - Geschätzte Wärmereserve aus drei gleich großen Garagen-Speicherzonen; vorläufiger Volumenwert 861 l ist editierbar, kein Messwert.
 - Netto-Stromüberschuss aus getrennten positiven Netzbezugs-/Einspeisewerten, sofern beide Sensoren den gesamten Netzanschlusspunkt erfassen.
-- Native Diagnose- und Modellsensoren mit Status-Attributen. Unbekannte, unplausible oder zu alte HA-Messwerte werden nicht durch Null ersetzt.
+- Native Diagnose- und Modellsensoren mit Status-Attributen. Unbekannte oder unplausible Werte sowie zu alte Leistungswerte werden nicht durch Null ersetzt.
 - Unabhängig testbarer Python-Kern, CI-Konfiguration, HACS-Metadaten.
 
 Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sicheren Betriebsgrenzen**. Eine erfüllte Modellbedingung ist keine Pumpenfreigabe. Die Rohdaten-Aktualität am Feldbus, tatsächlicher Volumenstrom und unabhängige Sicherheitseinrichtungen werden dadurch nicht nachgewiesen.
@@ -36,7 +37,7 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 
 - Dateien im Repository aktualisieren, eine Version 0.2.0 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
-- Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Keine vorhandene Automation deaktivieren.
+- Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
 
 Alternative manuelle Installation: Nur den Ordner `custom_components/thermal_energy_manager` mit seinen Unterordnern in das gleichnamige Verzeichnis unter dem HA-Konfigurationsordner kopieren und neu starten.

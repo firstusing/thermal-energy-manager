@@ -15,7 +15,7 @@ GROUPS = {
     "sources": ("outdoor", "wood_active", "wood_pump", "oil_enable"),
     "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump"),
     "energy": ("grid_import", "grid_export", "power_stale_s"),
-    "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "startup_s"),
+    "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "temperature_strict_age", "startup_s"),
 }
 
 
@@ -32,6 +32,9 @@ def schema(values=None, keys=None):
             fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
     for key, default in DEFAULTS.items():
         if keys is not None and key not in keys:
+            continue
+        if isinstance(default, bool):
+            fields[vol.Required(key, default=values.get(key, default))] = selector.BooleanSelector()
             continue
         low, high = (0, 3600) if key.endswith("_s") else (0, 120)
         if key in ("stale_s", "power_stale_s"):

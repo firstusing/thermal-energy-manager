@@ -42,7 +42,7 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         if self.key == "mode":
             return "Initialisierung – nur lesend" if data["initializing"] else "Simulation – nur lesend"
         if self.key == "health":
-            if data["warnings"] or data["invalid"] or self.coordinator.journal_error:
+            if data["warnings"] or data["invalid"] or data["age_warnings"] or self.coordinator.journal_error:
                 return "Hinweise vorhanden"
             if not any(value is not None for value in data["values"].values()):
                 return "Keine Daten"
@@ -57,11 +57,14 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         if self.key == "health":
             data = self.coordinator.data
             return {"messwerte": data["values"], "status": data["quality"], "hinweise": data["warnings"],
-                    "ungueltig": data["invalid"], "quellen": {key: {k: info[k] for k in ("entity", "raw", "unit")} for key, info in data["readings"].items()},
+                    "ungueltig": data["invalid"], "aktualitaet_offen": data["age_warnings"], "quellen": {key: {k: info[k] for k in ("entity", "raw", "unit")} for key, info in data["readings"].items()},
                     "protokollfehler": self.coordinator.journal_error, "aussage": "Keine sicherheitstechnische Freigabe."}
         if self.key == "garage_energy":
             return {"methode":"Drei gleich große Zonen, ohne Verluste", "volumen_l":self.coordinator.config["garage_volume"],
-                    "referenz_c":self.coordinator.config["energy_reference"]}
+                    "referenz_c":self.coordinator.config["energy_reference"],
+                    "aktualitaet_offen":any(k in self.coordinator.data["age_warnings"] for k in ("garage_upper", "garage_middle", "garage_lower"))}
         if self.key in ("garage_release", "solar_house_demand", "solar_garage_demand"):
-            return {"modus":"Nur Modell, keine vollständige Betriebs- oder Sicherheitsfreigabe"}
+            mapping = {"garage_release":"garage_release", "solar_house_demand":"solar_house", "solar_garage_demand":"solar_garage"}
+            return {"modus":"Nur Modell, keine vollständige Betriebs- oder Sicherheitsfreigabe",
+                    "aktualitaet_offen":self.coordinator.data["decisions"][mapping[self.key]].get("age_unconfirmed", False)}
         return None

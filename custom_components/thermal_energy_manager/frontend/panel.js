@@ -76,6 +76,7 @@ class TEMPanel extends HTMLElement {
   }
   label(role){return this.snapshot?.labels?.[role]||role;}
   val(role){return this.snapshot?.data?.values?.[role];}
+  older(role){return (this.snapshot?.data?.age_warnings||[]).includes(role);}
   model(key){return this.snapshot?.data?.decisions?.[key]||{};}
   tag(v){return `<span class="tag ${v===true?"good":v===null||v===undefined?"warn":""}">${state(v)}</span>`;}
   kpi(label,value,unit,foot,ic){
@@ -91,7 +92,7 @@ class TEMPanel extends HTMLElement {
     return `<g transform="translate(${x} ${y})"><circle class="pump ${cls}" r="11"/><path d="M-3 -5 L6 0 L-3 5 Z" fill="${value===true?"#e88b48":"#87939a"}"/><text class="pumptext muted" y="24" text-anchor="middle">${esc(label)}</text></g>`;
   }
   diagram(){
-    const t=k=>esc(reading(this.val(k),"°C"));
+    const t=k=>esc(reading(this.val(k),"°C")+(this.older(k)?" *":""));
     const on=k=>esc(state(this.val(k)));
     const source=(x,y,w,h,title,role,temperature,ic)=>`<g><rect class="component" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/><text x="${x+12}" y="${y+20}" class="label">${esc(title)}</text><text x="${x+12}" y="${y+43}" class="value" fill="#e88b48">${temperature?t(role):on(role)}</text><text x="${x+12}" y="${y+h-9}" class="mini muted">${temperature?"Kollektorfühler":esc(ic)}</text></g>`;
     return `<div class="mobile-zones">${["cellar_upper","cellar_lower","garage_upper","garage_middle","garage_lower","collector_house","collector_garage","outdoor"].map(k=>`<div class="mobile-zone"><span class="caption">${esc(this.label(k))}</span><strong>${t(k)}</strong></div>`).join("")}</div><div class="schematic-wrap"><svg class="schematic diagram" viewBox="0 0 900 512" role="img" aria-label="Funktionale Anlagenübersicht mit aktuellen Temperatur- und Pumpenmeldungen">
@@ -122,25 +123,27 @@ class TEMPanel extends HTMLElement {
       <text x="775" y="377" class="mini muted" text-anchor="middle">Garagenspeicher · ${esc(number(this.snapshot.settings.garage_volume,0))} l Modell</text>
       <text x="18" y="417" class="mini muted">VERBRAUCHER / SCHALTMELDUNGEN</text>
       ${["heating_pump_1","heating_pump_2","heating_pump_3","dhw_pump"].map((k,i)=>{const x=85+i*193;return `<g><rect x="${x}" y="432" width="172" height="66" rx="9" class="component"/><circle cx="${x+15}" cy="452" r="4" fill="${this.val(k)===true?"#2dbb92":this.val(k)===false?"#87939a":"#d59a3d"}"/><text x="${x+25}" y="456" class="label">${i===3?"Warmwasser-Zirk.":"Heizkreis "+(i+1)}</text><text x="${x+12}" y="481" class="mini muted">Pumpe: ${on(k)}</text></g>`;}).join("")}
-    </svg></div><div class="legend"><span><span class="line" style="border-color:var(--tem-hot)"></span>HA meldet Ein</span><span><span class="line idle"></span>Aus</span><span><span class="line unknown"></span>Unbekannt</span><span>Schema: funktional, kein bestätigter Durchfluss.</span></div>`;
+    </svg></div><div class="legend"><span><span class="line" style="border-color:var(--tem-hot)"></span>HA meldet Ein</span><span><span class="line idle"></span>Aus</span><span><span class="line unknown"></span>Unbekannt</span><span>Schema: funktional, kein bestätigter Durchfluss.</span><span>* Ältere HA-Meldung; Aktualität offen.</span></div>`;
   }
   decision(key,title,ic){
     const m=this.model(key);
     const s=m.state;
-    const label=s===true?"Bedingung erfüllt":s===false?"Nicht erfüllt":"Unbekannt";
+    const label=m.age_unconfirmed&&s!=null?"Unverifizierte Simulation":s===true?"Bedingung erfüllt":s===false?"Nicht erfüllt":"Unbekannt";
     const delay = key==="garage_release"?this.snapshot.settings.load_delay_s:
       this.snapshot.settings[key+(m.reason==="stop_timer"?"_stop_s":"_start_s")];
     const progress=typeof m.remaining_s==="number"&&delay>0?Math.max(0,Math.min(100,(1-m.remaining_s/delay)*100)):null;
-    return `<div class="decision"><div class="decision-title"><span>${icon(ic)} ${esc(title)}</span><span class="tag ${s===true?"good":s===null?"warn":""}">${label}</span></div><div class="detail">${esc(m.detail||"Noch keine Modellentscheidung.")}</div>${progress!==null?`<div class="meter"><div style="width:${progress}%"></div></div><div class="caption" style="margin-top:5px">Noch ${esc(m.remaining_s)} s</div>`:""}</div>`;
+    return `<div class="decision"><div class="decision-title"><span>${icon(ic)} ${esc(title)}</span><span class="tag ${m.age_unconfirmed?"warn":s===true?"good":s===null?"warn":""}">${label}</span></div><div class="detail">${esc(m.detail||"Noch keine Modellentscheidung.")}</div>${progress!==null?`<div class="meter"><div style="width:${progress}%"></div></div><div class="caption" style="margin-top:5px">Noch ${esc(m.remaining_s)} s</div>`:""}</div>`;
   }
   warningPanel(){
     const d=this.snapshot.data;
     const notices=[];
     for(const k of d.warnings||[])notices.push(k==="wood_pump_unconfirmed"?"Feststoffsignal aktiv, Pumpenschaltmeldung nicht bestätigt.":`${this.label(k)}: betriebliche Warnschwelle erreicht.`);
+    if(d.age_warnings?.length)notices.push(`${d.age_warnings.length} ältere Temperaturmeldung(en); unverändert oder keine neue Meldung. Werte bleiben sichtbar.`);
     if(d.invalid?.length)notices.push(`${d.invalid.length} zugeordnete Entität(en) mit ungültigem Messwert.`);
     if(this.snapshot.journal_error)notices.push(this.snapshot.journal_error);
     if(!notices.length)notices.push("Keine Hinweise in der aktuellen Momentaufnahme. Dies ist keine Sicherheitsfreigabe.");
-    return notices.map(s=>`<div class="notice ${d.warnings?.length||d.invalid?.length||this.snapshot.journal_error?"":"ok"}">${icon("shield")}<span>${esc(s)}</span></div>`).join("");
+    return notices.map(s=>`<div class="notice ${d.warnings?.length||d.invalid?.length||d.age_warnings?.length||this.snapshot.journal_error?"":"ok"}">${icon("shield")}<span>${esc(s)}</span></div>`).join("");
+  }
   }
   eventList(events){
     if(!events.length)return '<div class="empty">Keine passenden Ereignisse vorhanden.</div>';
@@ -149,15 +152,15 @@ class TEMPanel extends HTMLElement {
   overview(){
     const d=this.snapshot.data;
     const mapped=this.snapshot.roles.actor;
+    const mapped=this.snapshot.roles.actor.filter(k=>k!=="heat_pump_enable"||d.heat_pump?.enabled);
     const active=mapped.filter(k=>d.values[k]===true).length;
     const known=mapped.filter(k=>typeof d.values[k]==="boolean").length;
     return `<div class="kpis">
-      ${this.kpi("Garage · Wärmereserve",number(d.garage_energy,1),"kWh",`Schätzung über ${number(this.snapshot.settings.energy_reference,0)} °C`,"tank")}
-      ${this.kpi("Keller oben",number(d.values.cellar_upper),"°C","Aktueller HA-Messwert","heat")}
+      ${this.kpi("Keller oben",number(d.values.cellar_upper),"°C",this.older("cellar_upper")?"Letzte HA-Meldung · Aktualität offen":"HA-Messwert","heat")}
       ${this.kpi("Netzstromüberschuss",number(d.grid_surplus,0),"W",d.grid_surplus==null?"Netzmesswerte prüfen":"Rechnerisch aus Bezug und Einspeisung","energy")}
       ${this.kpi("Schaltmeldungen Ein",known?active+" / "+known:"—","","Nur bekannte Aktor-Zustände","pump")}
     </div>
-    <div class="main-grid"><section class="panel"><div class="panel-head"><div><h2>Anlagenübersicht</h2><div class="caption">Aktuelle Messwerte · funktionale Verbindungen</div></div><span class="tag">Nur lesend</span></div>${this.diagram()}</section>
+    <div class="main-grid"><section class="panel"><div class="panel-head"><div><h2>Anlagenübersicht</h2><div class="caption">HA-Messwerte · funktionale Verbindungen</div></div><span class="tag">Nur lesend</span></div>${this.diagram()}</section>
     <div class="side"><section class="panel"><div class="panel-head"><h2>Modellentscheidungen</h2></div><div class="panel-body">${this.decision("solar_house","Solar Haus","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_house_delta,"K"))}</div>${this.decision("solar_garage","Solar Garage","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_garage_delta,"K"))}</div>${this.decision("garage_release","Garagebeladung","tank")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Messwertdiagnose</h2><button class="btn" data-action="tab" data-value="diagnostics">Details</button></div><div class="panel-body">${this.warningPanel()}</div></section></div></div>
     <div class="bottom"><section class="panel"><div class="panel-head"><h2>Pumpen und Aktoren</h2><span class="caption">Gemeldete Zustände</span></div><div class="panel-body pumps">${mapped.map(k=>`<div class="pump-row"><div class="labelgroup">${icon(k==="oil_enable"?"heat":"pump")}<span>${esc(this.label(k))}</span></div>${this.tag(this.val(k))}</div>`).join("")}</div></section>
@@ -170,14 +173,15 @@ class TEMPanel extends HTMLElement {
   }
   diagnostics(){
     const d=this.snapshot.data, rows=Object.entries(d.readings||{});
+    const d=this.snapshot.data, rows=Object.entries(d.readings||{}).filter(([k])=>!k.startsWith("heat_pump_")||d.heat_pump?.enabled);
     const valid=rows.filter(([k,r])=>r.entity&&d.values[k]!==null).length;
     const unassigned=rows.filter(([k,r])=>!r.entity).length;
-    const selected=rows.filter(([k,r])=>this.diagnosticFilter==="all"||(this.diagnosticFilter==="invalid"&&r.entity&&d.values[k]==null)||(this.diagnosticFilter==="unassigned"&&!r.entity)||(this.diagnosticFilter==="power"&&this.snapshot.roles.power.includes(k)));
-    return `<section class="panel"><div class="panel-head"><div><h2>Messwertdiagnose</h2><div class="caption">Rohwerte, Einheiten, Quellen und HA-Zeitstempel</div></div></div><div class="panel-body"><div class="diagnose-stats"><span class="tag good">${valid} lesbar</span><span class="tag warn">${d.invalid.length} ungültig</span><span class="tag">${unassigned} nicht konfiguriert</span></div><div class="filters">${[["all","Alle"],["invalid","Ungültig"],["unassigned","Nicht zugeordnet"],["power","Netzstrom"]].map(([k,l])=>`<button class="btn ${this.diagnosticFilter===k?"selected":""}" data-action="diagnostic-filter" data-value="${k}">${l}</button>`).join("")}</div>
+    const selected=rows.filter(([k,r])=>this.diagnosticFilter==="all"||(this.diagnosticFilter==="older"&&this.older(k))||(this.diagnosticFilter==="invalid"&&r.entity&&d.values[k]==null)||(this.diagnosticFilter==="unassigned"&&!r.entity)||(this.diagnosticFilter==="power"&&this.snapshot.roles.power.includes(k)&&k.startsWith("grid_")));
+    return `<section class="panel"><div class="panel-head"><div><h2>Messwertdiagnose</h2><div class="caption">Rohwerte, Einheiten, Quellen und HA-Zeitstempel</div></div></div><div class="panel-body"><div class="diagnose-stats"><span class="tag good">${valid} lesbar</span><span class="tag warn">${d.invalid.length} ungültig</span><span class="tag warn">${(d.age_warnings||[]).length} Aktualität offen</span><span class="tag">${unassigned} nicht konfiguriert</span></div><div class="filters">${[["all","Alle"],["invalid","Ungültig"],["older","Ältere Meldung"],["unassigned","Nicht zugeordnet"],["power","Netzstrom"]].map(([k,l])=>`<button class="btn ${this.diagnosticFilter===k?"selected":""}" data-action="diagnostic-filter" data-value="${k}">${l}</button>`).join("")}</div>
     <div class="tablewrap"><table><thead><tr><th>Messstelle / Quelle</th><th>Verarbeitet</th><th>Rohwert</th><th>HA gemeldet</th><th>Bewertung</th></tr></thead><tbody>
-    ${selected.map(([k,r])=>{const val=d.values[k];const u=this.snapshot.roles.temperature.includes(k)?"°C":this.snapshot.roles.power.includes(k)?"W":"";return `<tr><td><strong>${esc(this.label(k))}</strong><div class="entity">${esc(r.entity||"Nicht zugeordnet")}</div></td><td>${esc(typeof val==="boolean"?state(val):reading(val,u,u==="W"?0:1))}</td><td>${esc(r.raw)} ${esc(r.unit||"")}</td><td>${esc(date(r.reported_at))}<div class="caption">${r.age_s!=null?esc(r.age_s)+" s alt":""}</div></td><td><span class="tag ${val==null?r.entity?"warn":"":"good"}">${val==null?r.entity?"Ungültig":"Offen":"Lesbar"}</span><div class="detail">${esc(d.quality[k])}</div></td></tr>`;}).join("")}
+    ${selected.map(([k,r])=>{const val=d.values[k];const u=this.snapshot.roles.temperature.includes(k)?"°C":this.snapshot.roles.power.includes(k)?"W":"";return `<tr><td><strong>${esc(this.label(k))}</strong><div class="entity">${esc(r.entity||"Nicht zugeordnet")}</div></td><td>${esc(typeof val==="boolean"?state(val):reading(val,u,u==="W"?0:1))}</td><td>${esc(r.raw)} ${esc(r.unit||"")}</td><td>${esc(date(r.reported_at))}<div class="caption">${r.age_s!=null?esc(r.age_s)+" s alt":""}</div></td><td><span class="tag ${this.older(k)?"warn":val==null?r.entity?"warn":"":"good"}">${this.older(k)?"Aktualität offen":val==null?r.entity?"Ungültig":"Offen":"Lesbar"}</span><div class="detail">${esc(d.quality[k])}</div></td></tr>`;}).join("")}
     </tbody></table></div>${selected.length?"":'<div class="empty">Keine passenden Messstellen.</div>'}
-    <div class="caption" style="margin-top:14px">„Lesbar“ bestätigt nur die HA-Datenqualität. Bei erneut veröffentlichten, veralteten Buswerten oder falsch kalibrierten Sensoren kann die reale Messqualität trotzdem beeinträchtigt sein.</div></div></section>`;
+    <div class="caption" style="margin-top:14px">Ältere Meldungen bleiben sichtbar: HA hat keinen neuen Zeitstempel erhalten. Das kann bei konstanten Werten normal sein, bestätigt aber keine aktuelle physische Messung. „Lesbar“ bestätigt nur die HA-Datenqualität. Bei erneut veröffentlichten, veralteten Buswerten oder falsch kalibrierten Sensoren kann die reale Messqualität trotzdem beeinträchtigt sein.</div></div></section>`;
   }
   config(){
     const cfg=this.snapshot.settings;
@@ -186,6 +190,7 @@ class TEMPanel extends HTMLElement {
       ["Solar Haus",["solar_house_on","solar_house_off","solar_house_start_s","solar_house_stop_s"]],
       ["Solar Garage",["solar_garage_on","solar_garage_off","solar_garage_start_s","solar_garage_stop_s"]],
       ["Diagnose",["cellar_warning","garage_warning","stale_s","power_stale_s","startup_s"]]
+      ["Diagnose",["cellar_warning","garage_warning","stale_s","temperature_strict_age","power_stale_s","startup_s"]]
     ];
     return `<section class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>Konfiguration</h2><div class="caption">Parameter und Entitätszuordnung werden in den Integrationsoptionen bearbeitet.</div></div><a class="btn primary" href="/config/integrations/integration/thermal_energy_manager">${icon("setting")} Integration öffnen</a></div><div class="panel-body"><div class="caption">Die vorhandenen Zuordnungen aus v0.1.0 bleiben erhalten. Die Konfigurationsbereiche Speicher, Solarthermie, Wärmeerzeuger, Heizkreise, Netzstrom und Diagnose sind getrennt auswählbar. Entitäten sind optional.</div></div></section><div class="config-grid">${groups.map(([name,keys])=>`<section class="panel"><div class="panel-head"><h2>${esc(name)}</h2></div><div class="panel-body">${keys.map(k=>`<div class="config-row"><span>${esc(this.label(k))}</span><span>${esc(number(cfg[k],Number.isInteger(cfg[k])?0:1))}</span></div>`).join("")}</div></section>`).join("")}</div>`;
   }

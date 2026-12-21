@@ -4,10 +4,10 @@
 
 Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenübersicht, modularen Wärmequellen, Speichern und Verbrauchern. Entitäten und Räume werden lokal zugeordnet. Keine privaten Entitätsnamen, Adressen, Fotos, Zugangsdaten oder Betriebsdaten werden in einem öffentlichen Repository gespeichert.
 
-## Stand 0.2.0
+## Stand 0.2.1
 
 - Config Flow und Options Flow: feste Rollen für eine Referenz-Topologie, optionale Entitätszuordnung über grafische Selektoren. Beliebige Modulinstanzen folgen in einer späteren Version.
-- Coordinator: HA-Zustände alle zehn Sekunden lesend abfragen; 60 s Initialisierung; Einheit, Plausibilität und Alter prüfen. Ein regelmäßig neu veröffentlichtes, aber veraltetes VBus-Signal kann dadurch nicht sicher erkannt werden; eine eigene Quell-Telemetrie ist geplant.
+- Coordinator: HA-Zustände alle zehn Sekunden lesend abfragen; 60 s Initialisierung; Einheit, Plausibilität und Alter prüfen; ältere Temperaturmeldungen bleiben lesbar und als Aktualität offen gekennzeichnet. Strikte Prüfung intern optional, bei Leistungen obligatorisch. Ein regelmäßig neu veröffentlichtes, aber veraltetes VBus-Signal kann dadurch nicht sicher erkannt werden; eine eigene Quell-Telemetrie ist geplant.
 - Core: reine Hysterese-, Timer- und Energie-Rechenfunktionen. Keine Home-Assistant-Abhängigkeit.
 - Sensor-Plattform: Modellergebnisse und aggregierte Diagnose. Ein Sensorzustand ist kein Nachweis der realen Aktorwirkung. Das Modul Garage simuliert nur die Temperatur- und Zeitkomponente einer Beladeberechtigung, nicht die tatsächliche Ladeleistung oder eine Sicherheitsfreigabe.
 - Panel: admin-geschützte WebSocket-Schnittstelle, responsives Schema, Entscheidungen, Diagnose und Konfigurationsübersicht.

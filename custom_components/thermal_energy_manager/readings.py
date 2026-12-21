@@ -2,7 +2,9 @@
 from .core import finite_number
 
 
-def normalize_reading(raw, unit, kind, age, max_age, collector=False):
+AGE_UNCONFIRMED = "Ältere HA-Meldung; Aktualität nicht bestätigt"
+
+def normalize_reading(raw, unit, kind, age, max_age, collector=False, strict_temperature_age=False):
     """Return a normalized value and a human-readable quality reason."""
     if raw is None or raw in ("unknown", "unavailable"):
         return None, "Nicht verfügbar"
@@ -10,7 +12,8 @@ def normalize_reading(raw, unit, kind, age, max_age, collector=False):
         if raw in ("on", "off"):
             return raw == "on", "HA-Schaltmeldung; keine physische Rückmeldung"
         return None, "Unbekannter Schaltzustand"
-    if age is None or age > max_age:
+    older = age is None or age > max_age
+    if kind == "power" and older:
         return None, "HA-Messwert veraltet"
     value = finite_number(raw)
     if value is None:
@@ -25,7 +28,9 @@ def normalize_reading(raw, unit, kind, age, max_age, collector=False):
         limit = 300 if collector else 105
         if not -60 <= value <= limit:
             return None, "Temperatur unplausibel"
-        return round(value, 3), "HA-Messwert"
+        if older and strict_temperature_age:
+            return None, "HA-Messwert veraltet (strikte Altersprüfung)"
+        return round(value, 3), AGE_UNCONFIRMED if older else "HA-Messwert"
     if kind == "power":
         if unit == "kW":
             value *= 1000

@@ -13,3 +13,5 @@ Vor späterem produktivem Betrieb müssen insbesondere folgende Bedingungen fach
 Sicherheitsprobleme bitte vertraulich über die vom Repository-Eigentümer bereitgestellte Kontaktmöglichkeit melden. Keine persönlichen Anlagendaten in öffentlichen Issues posten.
 
 Das Panel und die Snapshot-Schnittstelle sind auf HA-Administratoren beschränkt. Ereignisse werden lokal im HA-Speicher gehalten. Angezeigte Schaltmeldungen bestätigen weder den realen Pumpenlauf noch den Durchfluss.
+
+Ältere HA-Temperaturmeldungen werden explizit als nicht aktuell bestätigt gekennzeichnet. Bei der optionalen strikten Prüfung werden solche Werte nicht in Modellrechnungen benutzt. Die Anzeige oder ein Modellzustand dürfen niemals als verifizierte Ist-Messung oder Aktorfreigabe verwendet werden.
