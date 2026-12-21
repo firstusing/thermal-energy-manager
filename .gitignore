@@ -7,3 +7,4 @@ secrets.yaml
 config/
 .storage/
 *.log
+.preview/

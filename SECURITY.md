@@ -1,6 +1,6 @@
 # Sicherheit
 
-TEM 0.1.0 ist ein **rein lesendes Simulationsprojekt**. Bestehende Steuerungen und hardwareseitige Schutzfunktionen bleiben unverändert. Es gibt keinen Schaltpfad und keine Freigabemöglichkeit für automatische Anlagensteuerung.
+TEM 0.2.0 ist ein **rein lesendes Simulationsprojekt**. Bestehende Steuerungen und hardwareseitige Schutzfunktionen bleiben unverändert. Es gibt keinen Schaltpfad und keine Freigabemöglichkeit für automatische Anlagensteuerung.
 
 Vor späterem produktivem Betrieb müssen insbesondere folgende Bedingungen fachlich überprüft werden:
 - Feststoffkessel: unabhängige reguläre Wärmeabfuhr auch bei HA-/Netzwerkausfall, Sicherheit bei Stromausfall, thermische Ablaufsicherung, Drucksicherung, Herstelleranforderungen an Rücklauftemperatur.
@@ -11,3 +11,5 @@ Vor späterem produktivem Betrieb müssen insbesondere folgende Bedingungen fach
 - Keine bestehende Sicherheitsfunktion umgehen. Simulationswerte sind weder Bedienanweisung noch Anlagenfreigabe.
 
 Sicherheitsprobleme bitte vertraulich über die vom Repository-Eigentümer bereitgestellte Kontaktmöglichkeit melden. Keine persönlichen Anlagendaten in öffentlichen Issues posten.
+
+Das Panel und die Snapshot-Schnittstelle sind auf HA-Administratoren beschränkt. Ereignisse werden lokal im HA-Speicher gehalten. Angezeigte Schaltmeldungen bestätigen weder den realen Pumpenlauf noch den Durchfluss.

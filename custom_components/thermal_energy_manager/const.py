@@ -18,6 +18,10 @@ DEFAULTS = {
     "solar_garage_start_s": 60, "solar_garage_stop_s": 60,
     "load_min": 55.0, "load_pause": 52.0, "load_delay_s": 600,
     "cellar_warning": 75.0, "garage_warning": 85.0,
-    "stale_s": 180, "startup_s": 60,
+    "stale_s": 180, "power_stale_s": 180, "startup_s": 60,
     "garage_volume": 861.0, "energy_reference": 45.0,
 }
+
+VERSION = "0.2.0"
+PANEL_PATH = "thermal-energy-manager"
+ROLE_LABELS = {'cellar_upper': 'Keller oben', 'cellar_lower': 'Keller unten', 'garage_upper': 'Garage oben', 'garage_middle': 'Garage Mitte', 'garage_lower': 'Garage unten', 'collector_house': 'Kollektor Haus', 'collector_garage': 'Kollektor Garage', 'outdoor': 'Außentemperatur', 'wood_active': 'Feststoff aktiv', 'oil_enable': 'Ölbrenner-Freigabe', 'wood_pump': 'Feststoffpumpe', 'house_solar_pump': 'Solarpumpe Haus', 'garage_solar_pump': 'Solarpumpe Garage', 'garage_load_pump': 'Transferpumpe zur Garage', 'garage_unload_pump': 'Transferpumpe von Garage', 'layer_pump': 'Schichtpumpe', 'heating_pump_1': 'Heizkreis 1', 'heating_pump_2': 'Heizkreis 2', 'heating_pump_3': 'Heizkreis 3', 'dhw_pump': 'Warmwasser-Zirkulation', 'grid_import': 'Netzbezug', 'grid_export': 'Netzeinspeisung', 'solar_house_on': 'Haus Ein-Differenz (K)', 'solar_house_off': 'Haus Aus-Differenz (K)', 'solar_house_start_s': 'Haus Ein-Verzögerung (s)', 'solar_house_stop_s': 'Haus Aus-Verzögerung (s)', 'solar_garage_on': 'Garage Ein-Differenz (K)', 'solar_garage_off': 'Garage Aus-Differenz (K)', 'solar_garage_start_s': 'Garage Ein-Verzögerung (s)', 'solar_garage_stop_s': 'Garage Aus-Verzögerung (s)', 'load_min': 'Keller Beladefreigabe (°C)', 'load_pause': 'Keller Beladepause (°C)', 'load_delay_s': 'Beladeverzögerung (s)', 'cellar_warning': 'Keller Warnschwelle (°C)', 'garage_warning': 'Garage Warnschwelle (°C)', 'stale_s': 'Maximales Alter HA-Messwert (s)', 'startup_s': 'Initialisierungszeit (s)', 'garage_volume': 'Garage Volumen (l, Annahme)', 'energy_reference': 'Wärmereserve Referenz (°C)', 'power_stale_s': 'Maximales Alter Netzleistung (s)'}

@@ -1,12 +1,15 @@
 # Thermal Energy Manager (TEM)
 
-**Version 0.1.0 – experimentelle, ausschließlich lesende Entwicklungsversion**
+**Version 0.2.0 – experimentelle, ausschließlich lesende Entwicklungsversion**
 
-Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Die erste Version zeigt ausschließlich Messwerte und modellhafte Anforderungen an. Sie ersetzt keine vorhandenen Automationen und sendet keine Aktor-Schaltbefehle.
+Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Diese Version zeigt ausschließlich Messwerte und modellhafte Anforderungen an. Sie ersetzt keine vorhandenen Automationen und sendet keine Aktor-Schaltbefehle.
 
 ## Was bereits enthalten ist
 
-- Deutschsprachige Konfigurationsmaske und nachträgliche Optionen, keine fest eingebauten Anlagen-Entity-IDs.
+- Zentrale deutschsprachige Seitenleiste **Thermal Energy Manager** (nur für HA-Administratoren) mit Live-Anlagenbild, Übersicht, Entscheidungen, Diagnose und Konfiguration.
+- Lesende Darstellung der tatsächlichen HA-Schaltmeldungen getrennt von modellhaften Anforderungen; Aktualisierung ca. alle 10 s.
+- Messwertdiagnose mit Rohwert, Einheit, Meldezeit, Alter und Fehlergrund; W/kW und °C/°F werden normalisiert.
+- Lokal gespeichertes Entscheidungsprotokoll: bis zu 90 Tage und 10.000 Ereignisse (je nachdem, welche Grenze zuerst erreicht ist); die Oberfläche zeigt die neuesten 200.
 - Lesende Zuordnung von Temperatur-, Leistungs-, Binär- und Schaltentitäten.
 - Zwei unabhängige Solar-Differenzmodelle (3/2 K, je 60 s voreingestellt).
 - Temperaturbasierte Modellfreigabe für Überschussbeladung (beide Kellerzonen 55 °C über 10 min, Pause bei 52 °C).
@@ -26,7 +29,14 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 5. Einstellungen > Geräte & Dienste > Integration hinzufügen > Thermal Energy Manager.
 6. Sensoren und Aktoren über die Liste zuordnen. Nicht vorhandene Entitäten können leer bleiben. Unbedingt unverfälschte Temperaturmesswerte wählen; insbesondere keine Sollwertanhebung auf Sensortemperaturen addieren.
 7. Parameter und Entitätszuordnung sind in den Optionen der Integration änderbar.
-8. Die erzeugten Entities erscheinen beim Gerät „Thermal Energy Manager“. Für die Alpha gibt es noch keine eigene Anlagenvisualisierung.
+8. Die erzeugten Entities erscheinen beim Gerät „Thermal Energy Manager“. Das TEM-Panel ist in der Seitenleiste für Administratoren sichtbar. Die Konfigurationsansicht verlinkt auf die nativen HA-Integrationsoptionen.
+
+### Update von 0.1.0
+
+- Dateien im Repository aktualisieren, eine Version 0.2.0 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
+- Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
+- Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Keine vorhandene Automation deaktivieren.
+- Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
 
 Alternative manuelle Installation: Nur den Ordner `custom_components/thermal_energy_manager` mit seinen Unterordnern in das gleichnamige Verzeichnis unter dem HA-Konfigurationsordner kopieren und neu starten.
 
@@ -37,9 +47,11 @@ Die Version wurde auf eine HA-Version ab 2025.10.0 ausgerichtet. Die vollständi
 ```bash
 python -m unittest discover -s tests -v
 python -m compileall -q custom_components
+node --check custom_components/thermal_energy_manager/frontend/panel.js
+node tests/test_frontend.cjs
 ```
 
-Der vollständige Home-Assistant-Integrationstest sowie der HACS-Validierungslauf erfolgen nach dem ersten Commit. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.2.0 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
 
 ## Dokumentation
 
@@ -49,7 +61,7 @@ Der vollständige Home-Assistant-Integrationstest sowie der HACS-Validierungslau
 
 ## Status
 
-Die gewünschte zentrale Anlagenvisualisierung, freie Modulanzahl, volle thermische Regelung, Heizkreise/TRVs, Warmwasser/Zirkulation, Prognosen, Historie, Benachrichtigungen, Export/Import und Optimierung mit Bestätigung sind **Roadmap**, nicht bereits implementierte Funktionen. Produktive Steuerung bleibt deaktiviert. HACS-Aufnahme in den Standardkatalog ist nicht erfolgt.
+Die freie Modulanzahl, volle thermische Regelung, Heizkreis-/TRV-Bedarfsmodelle, Warmwasser/Zirkulation, Prognosen, Langzeitstatistik, automatische Benachrichtigungen, Export/Import und Optimierung mit Bestätigung sind **Roadmap**. Das aktuelle Panel zeigt das feste Referenzmodell; die Eingabe erfolgt über die Integrationsoptionen. Produktive Steuerung bleibt deaktiviert. HACS-Aufnahme in den Standardkatalog ist nicht erfolgt.
 
 ## Lizenz
 

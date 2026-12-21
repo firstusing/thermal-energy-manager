@@ -4,10 +4,13 @@ import logging
 from time import monotonic
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS
-from .core import Differential, StorageRelease, estimated_energy, finite_number
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS
+from .core import Differential, StorageRelease, estimated_energy
+from .journal import Journal
+from .readings import normalize_reading
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,66 +22,146 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.started = monotonic()
         self.solar = {"house": Differential(), "garage": Differential()}
         self.release = StorageRelease()
+        self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.journal", private=True)
+        self.journal = Journal()
+        self.journal_error = None
 
-    def read(self, key, kind):
+    async def async_load_journal(self):
+        try:
+            stored = await self.store.async_load()
+            self.journal = Journal(stored.get("events", []) if isinstance(stored, dict) else [])
+        except Exception:
+            self.journal_error = "Protokoll konnte nicht geladen werden; bisherige Datei wird nicht überschrieben."
+            _LOGGER.exception("TEM-Protokoll konnte nicht geladen werden")
+
+    def _journal_data(self):
+        return {"events": list(self.journal.events)}
+
+    async def async_flush_journal(self):
+        if self.journal_error:
+            return
+        try:
+            await self.store.async_save(self._journal_data())
+        except Exception:
+            _LOGGER.exception("TEM-Protokoll konnte nicht gespeichert werden")
+
+    def read(self, key, kind, utc):
         entity = self.config.get(key)
+        detail = {"entity": entity, "raw": None, "unit": None, "reported_at": None, "age_s": None}
         if not entity:
-            return None, "nicht konfiguriert"
+            return None, "Nicht konfiguriert", detail
         state = self.hass.states.get(entity)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return None, "nicht verfügbar"
-        if kind in ("switch", "binary"):
-            return ({"on": True, "off": False}.get(state.state), "Schaltmeldung")
-        if kind == "temperature":
-            age = (dt_util.utcnow() - getattr(state, "last_reported", state.last_updated)).total_seconds()
-            if age > self.config["stale_s"]:
-                return None, "HA-Messwert veraltet"
-            value = finite_number(state.state)
-            if state.attributes.get("unit_of_measurement") != "°C":
-                return None, "Einheit nicht °C"
-            limit = 300 if key.startswith("collector") else 105
-            if value is None or not -60 <= value <= limit:
-                return None, "unplausibel"
-            return value, "HA-Messwert"
-        value = finite_number(state.state)
-        age = (dt_util.utcnow() - getattr(state, "last_reported", state.last_updated)).total_seconds()
-        if age > self.config["stale_s"] or value is None or value < 0:
-            return None, "unplausibel/veraltet"
-        unit = state.attributes.get("unit_of_measurement")
-        if unit == "kW":
-            value *= 1000
-        elif unit != "W":
-            return None, "Einheit nicht W/kW"
-        return value, "HA-Messwert"
+        if state is None:
+            return None, "Entität nicht gefunden", detail
+        reported = getattr(state, "last_reported", None) or state.last_updated
+        age = max(0, (utc - reported).total_seconds())
+        detail.update(raw=state.state, unit=state.attributes.get("unit_of_measurement"),
+                      reported_at=reported.isoformat(), age_s=round(age))
+        max_age = self.config["power_stale_s" if kind == "power" else "stale_s"]
+        value, reason = normalize_reading(state.state, detail["unit"], kind, age, max_age, key.startswith("collector"))
+        return value, reason, detail
+
+    def _log(self, data, utc):
+        changed = self.journal.prune(utc)
+        def observe(key, fp, title, detail, level="info"):
+            nonlocal changed
+            changed |= self.journal.observe(key, fp, title, detail, utc, level)
+        observe("mode", data["initializing"], "Betriebsmodus",
+                "Initialisierung – nur lesend" if data["initializing"] else "Simulation – nur lesend")
+        for key in ("solar_house", "solar_garage", "garage_release"):
+            status = data["decisions"][key]
+            # Do not log every changing numerical value or countdown.
+            label = {"solar_house": "Solar Haus", "solar_garage": "Solar Garage",
+                     "garage_release": "Garagebeladung"}[key]
+            observe(key, (status["state"], status["reason"]), f"{label} – Modellentscheidung",
+                    status["detail"], "info")
+        for role, quality in data["quality"].items():
+            if not self.config.get(role):
+                continue
+            bad = role in data["invalid"]
+            observe(f"quality:{role}", quality, f"Messwert: {ROLE_LABELS[role]}",
+                    quality, "warning" if bad else "info")
+        for role in (*ACTOR_ROLES, *BINARY_ROLES):
+            if self.config.get(role):
+                value = data["values"][role]
+                observe(f"switch:{role}", value, switch_label(role),
+                        "HA meldet EIN" if value is True else "HA meldet AUS" if value is False else "Schaltmeldung unbekannt")
+        for role in ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower", "wood_pump_unconfirmed"):
+            warning = role in data["warnings"]
+            if warning or f"warning:{role}" in self.journal.previous:
+                label = ROLE_LABELS.get(role, "Feststoffpumpe")
+                unknown = (data["values"]["wood_active"] is None if role == "wood_pump_unconfirmed"
+                           else data["values"][role] is None)
+                if warning:
+                    status, detail, level = "active", ("Warnschwelle erreicht" if role != "wood_pump_unconfirmed"
+                        else "Feststoffsignal aktiv, Pumpenschaltmeldung nicht bestätigt"), "warning"
+                    title = "Hinweis"
+                elif unknown:
+                    status, detail, level = "unknown", "Vorheriger Hinweis kann wegen fehlender Messung nicht beurteilt werden.", "warning"
+                    title = "Status unklar"
+                else:
+                    status, detail, level = "clear", "Vorheriger Modellhinweis ist bei gültigem Signal nicht mehr aktiv; keine Sicherheitsfreigabe.", "info"
+                    title = "Modellhinweis beendet"
+                observe(f"warning:{role}", status, f"{label}: {title}", detail, level)
+        if changed and not self.journal_error:
+            self.store.async_delay_save(self._journal_data, 10)
 
     async def _async_update_data(self):
         cfg = self.config
         now = monotonic()
-        values, quality = {}, {}
+        utc = dt_util.utcnow()
+        values, quality, readings = {}, {}, {}
         for roles, kind in ((TEMPERATURE_ROLES, "temperature"), (BINARY_ROLES, "binary"),
                             (ACTOR_ROLES, "switch"), (POWER_ROLES, "power")):
             for role in roles:
-                values[role], quality[role] = self.read(role, kind)
+                values[role], quality[role], readings[role] = self.read(role, kind, utc)
         initializing = now-self.started < cfg["startup_s"]
-        decisions, delta = {}, {}
+        demands, deltas, decisions = {}, {}, {}
         for channel, destination in (("house", "cellar_lower"), ("garage", "garage_lower")):
             roof = values[f"collector_{channel}"]
             store = values[destination]
-            delta[channel] = roof-store if roof is not None and store is not None else None
-            d = None if initializing else delta[channel]
-            if d is None:
-                self.solar[channel].reset()
+            delta = roof-store if roof is not None and store is not None else None
+            deltas[channel] = round(delta, 1) if delta is not None else None
+            model = self.solar[channel]
             prefix = f"solar_{channel}"
-            decisions[channel] = self.solar[channel].update(
-                d, now, cfg[prefix+"_on"], cfg[prefix+"_off"],
-                cfg[prefix+"_start_s"], cfg[prefix+"_stop_s"])
-        # Solar demand alone is not evidence that heat is available.
+            on, off, start, stop = (cfg[prefix+s] for s in ("_on","_off","_start_s","_stop_s"))
+            value = model.update(None if initializing else delta, now, on, off, start, stop)
+            demands[channel] = value
+            remaining = None
+            if initializing:
+                reason, detail = "initializing", "Initialisierung läuft; keine Modellfreigabe."
+            elif delta is None:
+                reason, detail = "missing", "Kollektor- oder Speichertemperatur fehlt oder ist ungültig."
+            elif model.pending_since is not None:
+                remaining = max(0, round((stop if model.active else start) - (now-model.pending_since)))
+                reason = "stop_timer" if model.active else "start_timer"
+                detail = "Ausschaltverzögerung läuft." if model.active else "Einschaltverzögerung läuft."
+            elif value:
+                reason, detail = "demand", "Solar-Differenzmodell fordert Wärmeübertragung an."
+            else:
+                reason, detail = "no_demand", "Keine normale Solar-Modellanforderung."
+            decisions[f"solar_{channel}"] = {"state": value, "reason":reason, "detail":detail, "remaining_s":remaining}
         renewable = values["wood_active"]
-        if values["house_solar_pump"] is True and decisions["house"] is True:
+        if values["house_solar_pump"] is True and demands["house"] is True:
             renewable = True
-        release = self.release.update(
-            values["cellar_upper"], values["cellar_lower"], None if initializing else renewable,
-            now, cfg["load_min"], cfg["load_pause"], cfg["load_delay_s"])
+        upper, lower = values["cellar_upper"], values["cellar_lower"]
+        release = self.release.update(upper, lower, None if initializing else renewable, now,
+                                      cfg["load_min"], cfg["load_pause"], cfg["load_delay_s"])
+        remaining = None
+        if initializing:
+            reason, detail = "initializing", "Initialisierung läuft."
+        elif upper is None or lower is None or renewable is None:
+            reason, detail = "missing", "Kellertemperaturen oder Signal der Wärmequelle fehlen."
+        elif not renewable:
+            reason, detail = "no_renewable", "Kein erfasstes erneuerbares Wärmesignal."
+        elif release:
+            reason, detail = "temperature_release", "Temperatur-/Zeitbedingung erfüllt; kein Nachweis der sicheren oder wirksamen Beladung."
+        elif self.release.since is not None:
+            remaining = max(0, round(cfg["load_delay_s"]-(now-self.release.since)))
+            reason, detail = "load_timer", "Beide Kellertemperaturen erfüllen die Mindesttemperatur; Wartezeit läuft."
+        else:
+            reason, detail = "too_cold", "Beide Kellerzonen müssen die Mindesttemperatur durchgehend erreichen."
+        decisions["garage_release"] = {"state":release,"reason":reason,"detail":detail,"remaining_s":remaining}
         warning = []
         for role in ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower"):
             value = values[role]
@@ -87,16 +170,21 @@ class ThermalCoordinator(DataUpdateCoordinator):
         invalid = [key for key, status in quality.items() if self.config.get(key) and values[key] is None]
         if values["wood_active"] is True and values["wood_pump"] is not True:
             warning.append("wood_pump_unconfirmed")
-        energy = estimated_energy(
-            [values[k] for k in ("garage_upper", "garage_middle", "garage_lower")],
-            cfg["garage_volume"], cfg["energy_reference"])
+        energy = estimated_energy([values[k] for k in ("garage_upper", "garage_middle", "garage_lower")],
+                                  cfg["garage_volume"], cfg["energy_reference"])
         surplus = None
         if values["grid_import"] is not None and values["grid_export"] is not None:
-            surplus = max(0, values["grid_export"]-values["grid_import"])
-        return {
-            "values": values, "quality": quality, "initializing": initializing,
-            "solar_house_delta": delta["house"], "solar_garage_delta": delta["garage"],
-            "solar_house_demand": decisions["house"], "solar_garage_demand": decisions["garage"],
-            "garage_release": release, "garage_energy": energy, "grid_surplus": surplus,
-            "warnings": warning, "invalid": invalid,
+            surplus = round(max(0, values["grid_export"]-values["grid_import"]), 1)
+        data = {
+            "values": values, "quality": quality, "readings": readings, "initializing": initializing,
+            "solar_house_delta": deltas["house"], "solar_garage_delta": deltas["garage"],
+            "solar_house_demand": demands["house"], "solar_garage_demand": demands["garage"],
+            "garage_release": release, "garage_energy": energy, "grid_surplus": surplus, "decisions": decisions,
+            "warnings": warning, "invalid": invalid, "updated_at": utc.isoformat(),
         }
+        self._log(data, utc)
+        return data
+
+
+def switch_label(role):
+    return f"{ROLE_LABELS.get(role, role)} – Zustandsmeldung"

@@ -32,7 +32,7 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"{entry_id}_{self.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)}, name="Thermal Energy Manager",
-            manufacturer="TEM", model="Schreibgeschützte Vorschau")
+            manufacturer="TEM", model="Schreibgeschützte Vorschau", sw_version="0.2.0")
         if self.key in ("solar_house_delta", "solar_garage_delta", "garage_energy", "grid_surplus"):
             self._attr_state_class = "measurement"
 
@@ -42,7 +42,7 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         if self.key == "mode":
             return "Initialisierung – nur lesend" if data["initializing"] else "Simulation – nur lesend"
         if self.key == "health":
-            if data["warnings"] or data["invalid"]:
+            if data["warnings"] or data["invalid"] or self.coordinator.journal_error:
                 return "Hinweise vorhanden"
             if not any(value is not None for value in data["values"].values()):
                 return "Keine Daten"
@@ -57,7 +57,8 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         if self.key == "health":
             data = self.coordinator.data
             return {"messwerte": data["values"], "status": data["quality"], "hinweise": data["warnings"],
-                    "ungueltig": data["invalid"], "aussage": "Keine sicherheitstechnische Freigabe."}
+                    "ungueltig": data["invalid"], "quellen": {key: {k: info[k] for k in ("entity", "raw", "unit")} for key, info in data["readings"].items()},
+                    "protokollfehler": self.coordinator.journal_error, "aussage": "Keine sicherheitstechnische Freigabe."}
         if self.key == "garage_energy":
             return {"methode":"Drei gleich große Zonen, ohne Verluste", "volumen_l":self.coordinator.config["garage_volume"],
                     "referenz_c":self.coordinator.config["energy_reference"]}
