@@ -1,0 +1,66 @@
+"""Native Home Assistant advisory sensors."""
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.device_registry import DeviceInfo
+from .const import DOMAIN
+
+
+DESCRIPTIONS = (
+    ("mode", "Betriebsmodus", None, "mdi:flask-outline"),
+    ("solar_house_delta", "Solardifferenz Haus", "K", "mdi:thermometer"),
+    ("solar_garage_delta", "Solardifferenz Garage", "K", "mdi:thermometer"),
+    ("solar_house_demand", "Solar Haus – Modellanforderung", None, "mdi:solar-power"),
+    ("solar_garage_demand", "Solar Garage – Modellanforderung", None, "mdi:solar-power"),
+    ("garage_release", "Garage – temperaturbasierte Beladefreigabe (Modell)", None, "mdi:database-arrow-up"),
+    ("garage_energy", "Garage – geschätzte Wärmereserve", "kWh", "mdi:heat-wave"),
+    ("grid_surplus", "Rechnerischer Netzstromüberschuss", "W", "mdi:transmission-tower-export"),
+    ("health", "Messwertdiagnose", None, "mdi:shield-search"),
+)
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities(ThermalSensor(coordinator, entry.entry_id, row) for row in DESCRIPTIONS)
+
+
+class ThermalSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, entry_id, description):
+        super().__init__(coordinator)
+        self.key, self._attr_name, self._attr_native_unit_of_measurement, self._attr_icon = description
+        self._attr_unique_id = f"{entry_id}_{self.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry_id)}, name="Thermal Energy Manager",
+            manufacturer="TEM", model="Schreibgeschützte Vorschau")
+        if self.key in ("solar_house_delta", "solar_garage_delta", "garage_energy", "grid_surplus"):
+            self._attr_state_class = "measurement"
+
+    @property
+    def native_value(self):
+        data = self.coordinator.data
+        if self.key == "mode":
+            return "Initialisierung – nur lesend" if data["initializing"] else "Simulation – nur lesend"
+        if self.key == "health":
+            if data["warnings"] or data["invalid"]:
+                return "Hinweise vorhanden"
+            if not any(value is not None for value in data["values"].values()):
+                return "Keine Daten"
+            return "Keine erkannten Hinweise"
+        value = data.get(self.key)
+        if isinstance(value, bool):
+            return "Bedingung erfüllt" if value else "Bedingung nicht erfüllt"
+        return value
+
+    @property
+    def extra_state_attributes(self):
+        if self.key == "health":
+            data = self.coordinator.data
+            return {"messwerte": data["values"], "status": data["quality"], "hinweise": data["warnings"],
+                    "ungueltig": data["invalid"], "aussage": "Keine sicherheitstechnische Freigabe."}
+        if self.key == "garage_energy":
+            return {"methode":"Drei gleich große Zonen, ohne Verluste", "volumen_l":self.coordinator.config["garage_volume"],
+                    "referenz_c":self.coordinator.config["energy_reference"]}
+        if self.key in ("garage_release", "solar_house_demand", "solar_garage_demand"):
+            return {"modus":"Nur Modell, keine vollständige Betriebs- oder Sicherheitsfreigabe"}
+        return None
