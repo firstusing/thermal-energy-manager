@@ -1,2 +1,56 @@
-# thermal-energy-manager
-TEM - Thermal Energy Manager
+# Thermal Energy Manager (TEM)
+
+**Version 0.1.0 – experimentelle, ausschließlich lesende Entwicklungsversion**
+
+Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Die erste Version zeigt ausschließlich Messwerte und modellhafte Anforderungen an. Sie ersetzt keine vorhandenen Automationen und sendet keine Aktor-Schaltbefehle.
+
+## Was bereits enthalten ist
+
+- Deutschsprachige Konfigurationsmaske und nachträgliche Optionen, keine fest eingebauten Anlagen-Entity-IDs.
+- Lesende Zuordnung von Temperatur-, Leistungs-, Binär- und Schaltentitäten.
+- Zwei unabhängige Solar-Differenzmodelle (3/2 K, je 60 s voreingestellt).
+- Temperaturbasierte Modellfreigabe für Überschussbeladung (beide Kellerzonen 55 °C über 10 min, Pause bei 52 °C).
+- Geschätzte Wärmereserve aus drei gleich großen Garagen-Speicherzonen; vorläufiger Volumenwert 861 l ist editierbar, kein Messwert.
+- Netto-Stromüberschuss aus getrennten positiven Netzbezugs-/Einspeisewerten, sofern beide Sensoren den gesamten Netzanschlusspunkt erfassen.
+- Native Diagnose- und Modellsensoren mit Status-Attributen. Unbekannte, unplausible oder zu alte HA-Messwerte werden nicht durch Null ersetzt.
+- Unabhängig testbarer Python-Kern, CI-Konfiguration, HACS-Metadaten.
+
+Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sicheren Betriebsgrenzen**. Eine erfüllte Modellbedingung ist keine Pumpenfreigabe. Die Rohdaten-Aktualität am Feldbus, tatsächlicher Volumenstrom und unabhängige Sicherheitseinrichtungen werden dadurch nicht nachgewiesen.
+
+## Installation zum Testen
+
+1. Bestehende Automationen unverändert lassen. HA-Konfiguration sichern.
+2. Repository [firstusing/thermal-energy-manager](https://github.com/firstusing/thermal-energy-manager) mit den Dateien dieses Projekts befüllen.
+3. In HACS das Repository als benutzerdefiniertes Repository vom Typ **Integration** hinzufügen. Bei einem privaten Repository ist eine zugriffsberechtigte GitHub-Authentifizierung nötig; siehe [HACS private repositories](https://www.hacs.xyz/docs/faq/private_repositories/).
+4. Herunterladen und Home Assistant neu starten.
+5. Einstellungen > Geräte & Dienste > Integration hinzufügen > Thermal Energy Manager.
+6. Sensoren und Aktoren über die Liste zuordnen. Nicht vorhandene Entitäten können leer bleiben. Unbedingt unverfälschte Temperaturmesswerte wählen; insbesondere keine Sollwertanhebung auf Sensortemperaturen addieren.
+7. Parameter und Entitätszuordnung sind in den Optionen der Integration änderbar.
+8. Die erzeugten Entities erscheinen beim Gerät „Thermal Energy Manager“. Für die Alpha gibt es noch keine eigene Anlagenvisualisierung.
+
+Alternative manuelle Installation: Nur den Ordner `custom_components/thermal_energy_manager` mit seinen Unterordnern in das gleichnamige Verzeichnis unter dem HA-Konfigurationsordner kopieren und neu starten.
+
+Die Version wurde auf eine HA-Version ab 2025.10.0 ausgerichtet. Die vollständige Laufzeitkompatibilität mit Home Assistant/HACS ist noch nicht verifiziert. Es wurde keine reale Anlage angeschlossen.
+
+## Entwickeln
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q custom_components
+```
+
+Der vollständige Home-Assistant-Integrationstest sowie der HACS-Validierungslauf erfolgen nach dem ersten Commit. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+
+## Dokumentation
+
+- [Technische Roadmap](docs/ARCHITEKTUR.md)
+- [Sicherheits- und Freigabegrenzen](SECURITY.md)
+- [Änderungsprotokoll](CHANGELOG.md)
+
+## Status
+
+Die gewünschte zentrale Anlagenvisualisierung, freie Modulanzahl, volle thermische Regelung, Heizkreise/TRVs, Warmwasser/Zirkulation, Prognosen, Historie, Benachrichtigungen, Export/Import und Optimierung mit Bestätigung sind **Roadmap**, nicht bereits implementierte Funktionen. Produktive Steuerung bleibt deaktiviert. HACS-Aufnahme in den Standardkatalog ist nicht erfolgt.
+
+## Lizenz
+
+MIT (vorgeschlagen für die spätere Veröffentlichung).

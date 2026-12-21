@@ -1,0 +1,13 @@
+# Sicherheit
+
+TEM 0.1.0 ist ein **rein lesendes Simulationsprojekt**. Bestehende Steuerungen und hardwareseitige Schutzfunktionen bleiben unverändert. Es gibt keinen Schaltpfad und keine Freigabemöglichkeit für automatische Anlagensteuerung.
+
+Vor späterem produktivem Betrieb müssen insbesondere folgende Bedingungen fachlich überprüft werden:
+- Feststoffkessel: unabhängige reguläre Wärmeabfuhr auch bei HA-/Netzwerkausfall, Sicherheit bei Stromausfall, thermische Ablaufsicherung, Drucksicherung, Herstelleranforderungen an Rücklauftemperatur.
+- Trinkwasser: tatsächliche Medientrennung und Temperaturen, Hygiene- und Verbrühungsschutzkonzept; keine automatisierte thermische Desinfektion allein aus Heizungswasserwerten.
+- Solarthermie: vorhandene Schutzmaßnahmen für Frost, Stagnation und Übertemperatur; tatsächliche Frostschutztemperatur der Flüssigkeit.
+- Speichergrenzen/Volumina, hydraulische Anschlüsse und Mindestvolumenstrom der Heizkreise.
+- Lokale Aktorsteuerung, Rückmeldung und Fehlerfälle. Eine USV am HA-Server schützt nicht zwangsläufig die Pumpen.
+- Keine bestehende Sicherheitsfunktion umgehen. Simulationswerte sind weder Bedienanweisung noch Anlagenfreigabe.
+
+Sicherheitsprobleme bitte vertraulich über die vom Repository-Eigentümer bereitgestellte Kontaktmöglichkeit melden. Keine persönlichen Anlagendaten in öffentlichen Issues posten.
