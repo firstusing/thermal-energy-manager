@@ -10,6 +10,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES
 from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
+from .grid import grid_power
 from .readings import normalize_reading, AGE_UNCONFIRMED
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,6 +52,11 @@ class ThermalCoordinator(DataUpdateCoordinator):
         if key in HEAT_PUMP_ROLES and not self.config["heat_pump_enabled"]:
             detail["entity"] = None
             return None, "Wärmepumpen-Monitoring deaktiviert", detail
+        meter_mode = self.config["grid_meter_mode"]
+        if (key == "grid_signed" and meter_mode != "signed") or (key in ("grid_import", "grid_export") and meter_mode != "separate"):
+            detail["entity"] = None
+            detail["inactive"] = True
+            return None, "Messquelle in gewähltem Netzmodus nicht aktiv", detail
         if not entity:
             return None, "Nicht konfiguriert", detail
         state = self.hass.states.get(entity)
@@ -60,7 +66,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         age = max(0, (utc - reported).total_seconds())
         detail.update(raw=state.state, unit=state.attributes.get("unit_of_measurement"),
                       reported_at=reported.isoformat(), age_s=round(age))
-        max_age = self.config["power_stale_s" if kind == "power" else "stale_s"]
+        max_age = self.config["power_stale_s" if kind in ("power", "signed_power") else "stale_s"]
         value, reason = normalize_reading(state.state, detail["unit"], kind, age, max_age, key.startswith("collector"))
         return value, reason, detail
 
@@ -71,6 +77,8 @@ class ThermalCoordinator(DataUpdateCoordinator):
             changed |= self.journal.observe(key, fp, title, detail, utc, level)
         observe("mode", data["initializing"], "Betriebsmodus",
                 "Initialisierung – nur lesend" if data["initializing"] else "Simulation – nur lesend")
+        observe("grid:status", (data["grid"]["mode"], data["grid"]["positive_direction"], data["grid"]["status"]),
+                "Netzleistungsmessung", data["grid"]["status"])
         for key in ("solar_house", "solar_garage", "garage_release"):
             status = data["decisions"][key]
             # Do not log every changing numerical value or countdown.
@@ -117,7 +125,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         for roles, kind in ((TEMPERATURE_ROLES, "temperature"), (BINARY_ROLES, "binary"),
                             (ACTOR_ROLES, "switch"), (POWER_ROLES, "power")):
             for role in roles:
-                values[role], quality[role], readings[role] = self.read(role, kind, utc)
+                values[role], quality[role], readings[role] = self.read(role, "signed_power" if role == "grid_signed" else kind, utc)
         # A long unchanged HA report is not proof of dropout or of live telemetry.
         age_warnings = [key for key, reason in quality.items() if reason == AGE_UNCONFIRMED]
         model_values = dict(values)
@@ -191,9 +199,13 @@ class ThermalCoordinator(DataUpdateCoordinator):
             warning.append("wood_pump_unconfirmed")
         energy = estimated_energy([model_values[k] for k in ("garage_upper", "garage_middle", "garage_lower")],
                                   cfg["garage_volume"], cfg["energy_reference"])
-        surplus = None
-        if values["grid_import"] is not None and values["grid_export"] is not None:
-            surplus = round(max(0, values["grid_export"]-values["grid_import"]), 1)
+        grid = grid_power(cfg["grid_meter_mode"], cfg["grid_positive_direction"], values["grid_import"],
+                          values["grid_export"], values["grid_signed"])
+        # Guard legacy/malformed options even if configured outside the flow.
+        if cfg["grid_meter_mode"] == "separate" and cfg.get("grid_import") and cfg.get("grid_import") == cfg.get("grid_export"):
+            grid = grid_power("separate", cfg["grid_positive_direction"], None, None, None)
+            grid["status"] = "Doppelte Netzsensor-Zuordnung; Berechnung blockiert"
+        surplus = grid["surplus_w"]
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
               "thermal_w": values["heat_pump_thermal"], "inlet_c": values["heat_pump_inlet"],
@@ -208,6 +220,8 @@ class ThermalCoordinator(DataUpdateCoordinator):
             "solar_house_delta": deltas["house"], "solar_garage_delta": deltas["garage"],
             "solar_house_demand": demands["house"], "solar_garage_demand": demands["garage"],
             "garage_release": release, "garage_energy": energy, "grid_surplus": surplus, "decisions": decisions,
+            "grid": grid, "grid_import_power": grid["import_w"], "grid_export_power": grid["export_w"],
+            "grid_net_power": grid["net_w"], "execution": self.execution_snapshot(),
             "warnings": warning, "invalid": invalid, "age_warnings": age_warnings,
             "heat_pump": hp, "updated_at": utc.isoformat(),
         }

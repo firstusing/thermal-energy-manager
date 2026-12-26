@@ -145,9 +145,10 @@ class TEMPanel extends HTMLElement {
     for(const k of d.warnings||[])notices.push(k==="wood_pump_unconfirmed"?"Feststoffsignal aktiv, Pumpenschaltmeldung nicht bestätigt.":`${this.label(k)}: betriebliche Warnschwelle erreicht.`);
     if(d.age_warnings?.length)notices.push(`${d.age_warnings.length} ältere Temperaturmeldung(en); unverändert oder keine neue Meldung. Werte bleiben sichtbar.`);
     if(d.invalid?.length)notices.push(`${d.invalid.length} zugeordnete Entität(en) mit ungültigem Messwert.`);
+    if(d.grid?.mode==="signed"&&d.grid.net_w==null)notices.push(d.grid.status);
     if(this.snapshot.journal_error)notices.push(this.snapshot.journal_error);
     if(!notices.length)notices.push("Keine Hinweise in der aktuellen Momentaufnahme. Dies ist keine Sicherheitsfreigabe.");
-    return notices.map(s=>`<div class="notice ${d.warnings?.length||d.invalid?.length||d.age_warnings?.length||this.snapshot.journal_error?"":"ok"}">${icon("shield")}<span>${esc(s)}</span></div>`).join("");
+    return notices.map(s=>`<div class="notice ${d.warnings?.length||d.invalid?.length||d.age_warnings?.length||(d.grid?.mode==="signed"&&d.grid.net_w==null)||this.snapshot.journal_error?"":"ok"}">${icon("shield")}<span>${esc(s)}</span></div>`).join("");
   }
   heatPump(){
     const h=this.snapshot.data.heat_pump||{};
@@ -157,6 +158,16 @@ class TEMPanel extends HTMLElement {
       <div><div class="caption">Installierte Nennwerte (Konfiguration)</div><div class="config-row"><span>Wärmeleistung</span><strong>${esc(reading(h.nominal_thermal_w,"W",0))}</strong></div><div class="config-row"><span>Elektrische Aufnahme</span><strong>${esc(reading(h.nominal_electric_w,"W",0))}</strong></div></div>
       <div><div class="caption">Gemeldete Leistung / Temperatur</div><div class="config-row"><span>Elektrische Leistung</span><strong>${esc(reading(h.electric_w,"W",0))}</strong></div><div class="config-row"><span>Wärmeleistung</span><strong>${esc(reading(h.thermal_w,"W",0))}</strong></div><div class="config-row"><span>Eintritt / Austritt</span><strong>${esc(temp(h.inlet_c,"heat_pump_inlet"))} / ${esc(temp(h.outlet_c,"heat_pump_outlet"))}</strong></div><div class="config-row"><span>Momentanes Leistungsverhältnis (COP, rechnerisch)</span><strong>${esc(number(h.cop,2))}</strong></div><div class="config-row"><span>Freigabemeldung (kein Laufnachweis)</span><strong>${esc(h.enabled?state(h.enable):"Nicht eingebunden")}</strong></div></div>
       </div><div class="caption" style="margin-top:10px">Nennwerte sind keine Messdaten. Keine Freigabe, keine Schaltung, keine automatische WP-Anforderung. ${h.enabled?"":'Monitoring später über die TEM-Integrationsoptionen aktivieren und Entitäten zuordnen.'}</div></div></section>`;
+  }
+  gridPanel(){
+    const g=this.snapshot.data.grid||{};
+    const configured=g.mode==="signed"?this.snapshot.settings.grid_signed:
+      [this.snapshot.settings.grid_import,this.snapshot.settings.grid_export].filter(Boolean).join(" / ");
+    const sign=g.positive_direction==="import"?"Positiv = Netzbezug":g.positive_direction==="export"?"Positiv = Einspeisung":"Vorzeichenrichtung offen";
+    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Netzleistung</h2><div class="caption">${g.mode==="signed"?"Bidirektionaler CT-Sensor · "+esc(sign):"Getrennte Sensoren für Bezug und Einspeisung"}</div></div><span class="tag ${g.net_w==null?"warn":"good"}">${esc(g.status||"Unbekannt")}</span></div><div class="panel-body"><div class="config-grid">
+    <div><div class="config-row"><span>Netzbezug</span><strong>${esc(reading(g.import_w,"W",0))}</strong></div><div class="config-row"><span>Netzeinspeisung</span><strong>${esc(reading(g.export_w,"W",0))}</strong></div></div>
+    <div><div class="config-row"><span>Netto-Netzleistung (Bezug positiv)</span><strong>${esc(reading(g.net_w,"W",0))}</strong></div><div class="config-row"><span>Rechnerischer Überschuss</span><strong>${esc(reading(g.surplus_w,"W",0))}</strong></div></div>
+    </div>${g.mode==="signed"?`<div class="config-row"><span>CT-Rohleistung (vorzeichenbehaftet)</span><strong>${esc(reading(g.signed_raw_w,"W",0))}</strong></div>`:""}<div class="entity" style="margin-top:8px">${esc(configured||"Noch nicht zugeordnet")}</div></div></section>`;
   }
   eventList(events){
     if(!events.length)return '<div class="empty">Keine passenden Ereignisse vorhanden.</div>';
@@ -170,12 +181,13 @@ class TEMPanel extends HTMLElement {
     return `<div class="kpis">
       ${this.kpi("Garage · Wärmereserve",number(d.garage_energy,1),"kWh",`Schätzung über ${number(this.snapshot.settings.energy_reference,0)} °C${["garage_upper","garage_middle","garage_lower"].some(k=>this.older(k))?" · Aktualität offen":""}`,"tank")}
       ${this.kpi("Keller oben",number(d.values.cellar_upper),"°C",this.older("cellar_upper")?"Letzte HA-Meldung · Aktualität offen":"HA-Messwert","heat")}
-      ${this.kpi("Netzstromüberschuss",number(d.grid_surplus,0),"W",d.grid_surplus==null?"Netzmesswerte prüfen":"Rechnerisch aus Bezug und Einspeisung","energy")}
+      ${this.kpi("Netzstromüberschuss",number(d.grid_surplus,0),"W",d.grid_surplus==null?(d.grid?.status||"Netzmesswerte prüfen"):(d.grid?.mode==="signed"?"Aus bidirektionalem CT-Sensor":"Rechnerisch aus Bezug und Einspeisung"),"energy")}
       ${this.kpi("Schaltmeldungen Ein",known?active+" / "+known:"—","","Nur bekannte Aktor-Zustände","pump")}
     </div>
     <div class="main-grid"><section class="panel"><div class="panel-head"><div><h2>Anlagenübersicht</h2><div class="caption">HA-Messwerte · funktionale Verbindungen</div></div><span class="tag">Nur lesend</span></div>${this.diagram()}</section>
     <div class="side"><section class="panel"><div class="panel-head"><h2>Modellentscheidungen</h2></div><div class="panel-body">${this.decision("solar_house","Solar Haus","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_house_delta,"K"))}</div>${this.decision("solar_garage","Solar Garage","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_garage_delta,"K"))}</div>${this.decision("garage_release","Garagebeladung","tank")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Messwertdiagnose</h2><button class="btn" data-action="tab" data-value="diagnostics">Details</button></div><div class="panel-body">${this.warningPanel()}</div></section></div></div>
+    ${this.gridPanel()}
     ${this.heatPump()}
     <div class="bottom"><section class="panel"><div class="panel-head"><h2>Pumpen und Aktoren</h2><span class="caption">Gemeldete Zustände</span></div><div class="panel-body pumps">${mapped.map(k=>`<div class="pump-row"><div class="labelgroup">${icon(k==="oil_enable"?"heat":"pump")}<span>${esc(this.label(k))}</span></div>${this.tag(this.val(k))}</div>`).join("")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Letzte Ereignisse</h2><button class="btn" data-action="tab" data-value="log">Protokoll</button></div><div class="panel-body">${this.eventList((this.snapshot.events||[]).slice(0,6))}</div></section></div>`;
@@ -186,7 +198,7 @@ class TEMPanel extends HTMLElement {
     return `<section class="panel"><div class="panel-head"><div><h2>Entscheidungsprotokoll</h2><div class="caption">${esc(this.snapshot.event_count)} lokale Einträge · maximal 90 Tage / 10.000 Ereignisse · letzte 200 angezeigt</div></div></div><div class="panel-body"><div class="filters">${[["all","Alle"],["model","Modell"],["warnings","Warnungen"],["switch","Schaltmeldungen"]].map(([k,l])=>`<button class="btn ${this.filter===k?"selected":""}" data-action="filter" data-value="${k}">${l}</button>`).join("")}</div>${this.eventList(events)}</div></section>`;
   }
   diagnostics(){
-    const d=this.snapshot.data, rows=Object.entries(d.readings||{}).filter(([k])=>!k.startsWith("heat_pump_")||d.heat_pump?.enabled);
+    const d=this.snapshot.data, rows=Object.entries(d.readings||{}).filter(([k,r])=>!r.inactive&&(!k.startsWith("heat_pump_")||d.heat_pump?.enabled));
     const valid=rows.filter(([k,r])=>r.entity&&d.values[k]!==null).length;
     const unassigned=rows.filter(([k,r])=>!r.entity).length;
     const selected=rows.filter(([k,r])=>this.diagnosticFilter==="all"||(this.diagnosticFilter==="older"&&this.older(k))||(this.diagnosticFilter==="invalid"&&r.entity&&d.values[k]==null)||(this.diagnosticFilter==="unassigned"&&!r.entity)||(this.diagnosticFilter==="power"&&this.snapshot.roles.power.includes(k)&&k.startsWith("grid_")));
