@@ -1,16 +1,18 @@
-"""Read-only coordinator; all decisions explicitly remain advisory."""
+"""Coordinator for advisory decisions and optional isolated helper test."""
 from datetime import timedelta
 import logging
+import asyncio
 from time import monotonic
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, TEST_HELPER
 from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
 from .grid import grid_power
+from .execution import ExecutionTest
 from .readings import normalize_reading, AGE_UNCONFIRMED
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,6 +28,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.journal", private=True)
         self.journal = Journal()
         self.journal_error = None
+        self.execution = ExecutionTest()
 
     async def async_load_journal(self):
         try:
@@ -70,13 +73,65 @@ class ThermalCoordinator(DataUpdateCoordinator):
         value, reason = normalize_reading(state.state, detail["unit"], kind, age, max_age, key.startswith("collector"))
         return value, reason, detail
 
+    def helper_state(self):
+        state = self.hass.states.get(TEST_HELPER)
+        return state.state if state else None
+
+    def execution_snapshot(self):
+        return self.execution.snapshot(monotonic(), self.config, self.helper_state())
+
+    def start_execution_test(self, confirmed):
+        if not self.last_update_success:
+            raise ValueError("TEM-Momentaufnahme nicht aktuell bestätigt.")
+        self.execution.arm(monotonic(), self.config, self.helper_state(), confirmed)
+        self._save_test_event("Ausführungstest gestartet", "15 Minuten, ausschließlich virtueller Testhelfer.")
+
+    def stop_execution_test(self):
+        self.execution.stop("Test manuell beendet")
+        self._save_test_event("Ausführungstest beendet", "Es werden keine weiteren Testbefehle gesendet; Helfer bleibt im letzten Zustand.")
+
+    def _save_test_event(self, title, detail, level="info"):
+        if self.journal.observe("execution:session", (title, detail, monotonic()), title, detail, dt_util.utcnow(), level) and not self.journal_error:
+            self.store.async_delay_save(self._journal_data, 10)
+
+    async def _execute_test(self, decisions, initializing):
+        if self.execution.until > 0 and not self.last_update_success:
+            self.execution.stop("Vorherige Datenaktualisierung fehlgeschlagen; Test gestoppt")
+            return
+        service = self.execution.plan(monotonic(), self.config, decisions, initializing, self.helper_state())
+        if service not in ("turn_on", "turn_off"):
+            return
+        # The target and domain are literals. No configurable real actuator can be called.
+        # Recheck the session immediately before the awaited service.
+        if self.execution.until <= monotonic() or self.config["operation_mode"] != "execution_test":
+            return
+        try:
+            await asyncio.wait_for(self.hass.services.async_call(
+                "input_boolean", service, {"entity_id": TEST_HELPER}, blocking=True), timeout=5)
+        except Exception:
+            self.execution.stop("Testschaltbefehl fehlgeschlagen; Test gestoppt")
+            self._save_test_event("Testbefehl fehlgeschlagen", service, "warning")
+            _LOGGER.exception("TEM-Testhelfer konnte nicht geschaltet werden")
+            return
+        self.execution.last_command = "EIN" if service == "turn_on" else "AUS"
+        expected = "on" if service == "turn_on" else "off"
+        if self.helper_state() == expected:
+            self.execution.status = "Testbefehl durch HA-Helfer bestätigt"
+        else:
+            self.execution.stop("Testbefehl gesendet, Rückmeldung fehlt; Test gestoppt")
+        self._save_test_event("Virtueller Testbefehl", f"{TEST_HELPER}: {self.execution.last_command}. {self.execution.status}",
+                              "info" if self.helper_state() == expected else "warning")
+
     def _log(self, data, utc):
         changed = self.journal.prune(utc)
         def observe(key, fp, title, detail, level="info"):
             nonlocal changed
             changed |= self.journal.observe(key, fp, title, detail, utc, level)
-        observe("mode", data["initializing"], "Betriebsmodus",
-                "Initialisierung – nur lesend" if data["initializing"] else "Simulation – nur lesend")
+        test = data["execution"]
+        mode = "Initialisierung" if data["initializing"] else "Ausführungstest – virtueller Helfer" if test["armed"] else "Simulation – nur lesend"
+        observe("mode", (data["initializing"], test["armed"]), "Betriebsmodus", mode)
+        observe("execution:status", (test["configured"], test["armed"], test["status"]),
+                "Ausführungstest", test["status"])
         observe("grid:status", (data["grid"]["mode"], data["grid"]["positive_direction"], data["grid"]["status"]),
                 "Netzleistungsmessung", data["grid"]["status"])
         for key in ("solar_house", "solar_garage", "garage_release"):
@@ -206,6 +261,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             grid = grid_power("separate", cfg["grid_positive_direction"], None, None, None)
             grid["status"] = "Doppelte Netzsensor-Zuordnung; Berechnung blockiert"
         surplus = grid["surplus_w"]
+        await self._execute_test(decisions, initializing)
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
               "thermal_w": values["heat_pump_thermal"], "inlet_c": values["heat_pump_inlet"],
