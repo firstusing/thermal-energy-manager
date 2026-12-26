@@ -3,7 +3,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS
 
 GROUPS = {
     "storage": ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower",
@@ -33,6 +33,13 @@ def schema(values=None, keys=None):
             fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
     for key, default in DEFAULTS.items():
         if keys is not None and key not in keys:
+            continue
+        if key in SELECT_OPTIONS:
+            fields[vol.Required(key, default=values.get(key, default))] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=[
+                    {"value": value, "label": label} for value, label in SELECT_OPTIONS[key].items()
+                ])
+            )
             continue
         if isinstance(default, bool):
             fields[vol.Required(key, default=values.get(key, default))] = selector.BooleanSelector()
