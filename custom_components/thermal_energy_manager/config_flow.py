@@ -16,6 +16,7 @@ GROUPS = {
     "heat_pump": ("heat_pump_enabled", *HEAT_PUMP_ROLES, "heat_pump_nominal_electric", "heat_pump_nominal_thermal"),
     "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump"),
     "energy": ("grid_meter_mode", "grid_import", "grid_export", "grid_signed", "grid_positive_direction", "power_stale_s"),
+    "operation": ("operation_mode", "execution_model"),
     "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "temperature_strict_age", "startup_s"),
 }
 
@@ -130,6 +131,9 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_energy(self, user_input=None):
         return await self._group("energy", user_input)
+
+    async def async_step_operation(self, user_input=None):
+        return await self._group("operation", user_input)
 
     async def async_step_diagnostics(self, user_input=None):
         return await self._group("diagnostics", user_input)
