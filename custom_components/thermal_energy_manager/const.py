@@ -1,4 +1,4 @@
-"""Shared configuration for the read-only preview."""
+"""Shared configuration for the simulation and isolated test."""
 DOMAIN = "thermal_energy_manager"
 TEMPERATURE_ROLES = (
     "cellar_upper", "cellar_lower", "garage_upper", "garage_middle",
@@ -11,7 +11,7 @@ ACTOR_ROLES = (
     "garage_load_pump", "garage_unload_pump", "layer_pump",
     "heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump", "heat_pump_enable",
 )
-POWER_ROLES = ("grid_import", "grid_export", "heat_pump_electric", "heat_pump_thermal")
+POWER_ROLES = ("grid_import", "grid_export", "grid_signed", "heat_pump_electric", "heat_pump_thermal")
 HEAT_PUMP_ROLES = ("heat_pump_inlet", "heat_pump_outlet", "heat_pump_running", "heat_pump_enable", "heat_pump_electric", "heat_pump_thermal")
 DEFAULTS = {
     "solar_house_on": 3.0, "solar_house_off": 2.0,
@@ -24,9 +24,11 @@ DEFAULTS = {
     "garage_volume": 861.0, "energy_reference": 45.0,
     "temperature_strict_age": False, "heat_pump_enabled": False,
     "heat_pump_nominal_electric": 900.0, "heat_pump_nominal_thermal": 2000.0,
+    "grid_meter_mode": "separate", "grid_positive_direction": "unconfirmed",
+    "operation_mode": "read_only", "execution_model": "solar_house",
 }
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 PANEL_PATH = "thermal-energy-manager"
 ROLE_LABELS = {'cellar_upper': 'Keller oben', 'cellar_lower': 'Keller unten', 'garage_upper': 'Garage oben', 'garage_middle': 'Garage Mitte', 'garage_lower': 'Garage unten', 'collector_house': 'Kollektor Haus', 'collector_garage': 'Kollektor Garage', 'outdoor': 'Außentemperatur', 'wood_active': 'Feststoff aktiv', 'oil_enable': 'Ölbrenner-Freigabe', 'wood_pump': 'Feststoffpumpe', 'house_solar_pump': 'Solarpumpe Haus', 'garage_solar_pump': 'Solarpumpe Garage', 'garage_load_pump': 'Transferpumpe zur Garage', 'garage_unload_pump': 'Transferpumpe von Garage', 'layer_pump': 'Schichtpumpe', 'heating_pump_1': 'Heizkreis 1', 'heating_pump_2': 'Heizkreis 2', 'heating_pump_3': 'Heizkreis 3', 'dhw_pump': 'Warmwasser-Zirkulation', 'grid_import': 'Netzbezug', 'grid_export': 'Netzeinspeisung', 'solar_house_on': 'Haus Ein-Differenz (K)', 'solar_house_off': 'Haus Aus-Differenz (K)', 'solar_house_start_s': 'Haus Ein-Verzögerung (s)', 'solar_house_stop_s': 'Haus Aus-Verzögerung (s)', 'solar_garage_on': 'Garage Ein-Differenz (K)', 'solar_garage_off': 'Garage Aus-Differenz (K)', 'solar_garage_start_s': 'Garage Ein-Verzögerung (s)', 'solar_garage_stop_s': 'Garage Aus-Verzögerung (s)', 'load_min': 'Keller Beladefreigabe (°C)', 'load_pause': 'Keller Beladepause (°C)', 'load_delay_s': 'Beladeverzögerung (s)', 'cellar_warning': 'Keller Warnschwelle (°C)', 'garage_warning': 'Garage Warnschwelle (°C)', 'stale_s': 'Maximales Alter HA-Messwert (s)', 'startup_s': 'Initialisierungszeit (s)', 'garage_volume': 'Garage Volumen (l, Annahme)', 'energy_reference': 'Wärmereserve Referenz (°C)', 'power_stale_s': 'Maximales Alter Netzleistung (s)'}
 
@@ -42,4 +44,21 @@ ROLE_LABELS.update({
     "heat_pump_thermal": "WP gemessene Wärmeleistung",
     "heat_pump_nominal_electric": "WP Nennaufnahme (W)",
     "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)",
+})
+
+# Only this isolated virtual HA helper can receive a service call in 0.2.2.
+TEST_HELPER = "input_boolean.tem_ausfuehrungstest"
+TEST_DURATION_S = 900
+SELECT_OPTIONS = {
+    "grid_meter_mode": {"separate": "Zwei Sensoren (Bezug + Einspeisung)", "signed": "Ein bidirektionaler CT-Sensor"},
+    "grid_positive_direction": {"unconfirmed": "Noch nicht geprüft", "import": "Positiv = Netzbezug; negativ = Einspeisung", "export": "Positiv = Einspeisung; negativ = Netzbezug"},
+    "operation_mode": {"read_only": "Simulation – nur lesend", "execution_test": "Ausführungstest – nur virtueller Helfer"},
+    "execution_model": {"solar_house": "Solar Haus", "solar_garage": "Solar Garage", "garage_release": "Garagebeladung"},
+}
+ROLE_LABELS.update({
+    "grid_signed": "Bidirektionaler CT-Netzsensor",
+    "grid_meter_mode": "Netzleistungsmessung",
+    "grid_positive_direction": "Vorzeichenrichtung CT",
+    "operation_mode": "Betriebsmodus",
+    "execution_model": "Modell für Ausführungstest",
 })
