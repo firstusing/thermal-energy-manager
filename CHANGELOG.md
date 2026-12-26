@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.2.2 — bidirektionale Netzmessung und Ausführungstest
+
+- Getrennte Netzsensoren oder ein signed CT-Sensor, wählbares und explizit bestätigtes Vorzeichen; Anzeige und native Netzmesssensoren.
+- Isolierter, maximal 15-minütiger Ausführungstest auf festem HA-input_boolean, nur nach expliziter Bestätigung. Nicht persistent freigegeben, kein Zugriff auf Anlagenaktoren.
+- Zusätzliche Regressionstests für Vorzeichen, Datenalter, Quellenauswahl, Start/Stop, Rückmeldung und Fehler.
+
 ## 0.2.1 — Messwertalter und Wärmepumpen-Vorbereitung
 
 - Temperaturmeldungen werden nach Ablauf der Meldealter-Hinweisschwelle nicht mehr aus der Anzeige entfernt. Unklare Aktualität bleibt sichtbar; optional strikte Altersprüfung in Modellrechnungen.

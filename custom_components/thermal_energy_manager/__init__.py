@@ -1,4 +1,4 @@
-"""Thermal Energy Manager: read-only alpha."""
+"""Thermal Energy Manager: simulation and isolated test."""
 import logging
 from .const import DOMAIN
 
@@ -34,6 +34,9 @@ async def _reload(hass, entry):
 
 async def async_unload_entry(hass, entry):
     from .panel import async_remove_panel
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if coordinator:
+        coordinator.execution.stop("Konfiguration wird neu geladen")
     unloaded = await hass.config_entries.async_unload_platforms(entry, ["sensor"])
     if unloaded:
         coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
