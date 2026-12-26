@@ -13,7 +13,7 @@ def normalize_reading(raw, unit, kind, age, max_age, collector=False, strict_tem
             return raw == "on", "HA-Schaltmeldung; keine physische Rückmeldung"
         return None, "Unbekannter Schaltzustand"
     older = age is None or age > max_age
-    if kind == "power" and older:
+    if kind in ("power", "signed_power") and older:
         return None, "HA-Messwert veraltet"
     value = finite_number(raw)
     if value is None:
@@ -31,12 +31,12 @@ def normalize_reading(raw, unit, kind, age, max_age, collector=False, strict_tem
         if older and strict_temperature_age:
             return None, "HA-Messwert veraltet (strikte Altersprüfung)"
         return round(value, 3), AGE_UNCONFIRMED if older else "HA-Messwert"
-    if kind == "power":
+    if kind in ("power", "signed_power"):
         if unit == "kW":
             value *= 1000
         elif unit != "W":
             return None, "Leistungseinheit fehlt oder ist nicht W/kW"
-        if value < 0:
+        if kind == "power" and value < 0:
             return None, "Negativer Wert; positive Bezugs-/Einspeisewerte erwartet"
         if finite_number(value) is None:
             return None, "Leistungswert unplausibel"

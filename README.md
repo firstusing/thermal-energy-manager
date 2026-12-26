@@ -17,7 +17,7 @@ Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Spei
 - Zwei unabhängige Solar-Differenzmodelle (3/2 K, je 60 s voreingestellt).
 - Temperaturbasierte Modellfreigabe für Überschussbeladung (beide Kellerzonen 55 °C über 10 min, Pause bei 52 °C).
 - Geschätzte Wärmereserve aus drei gleich großen Garagen-Speicherzonen; vorläufiger Volumenwert 861 l ist editierbar, kein Messwert.
-- Netto-Stromüberschuss aus getrennten positiven Netzbezugs-/Einspeisewerten, sofern beide Sensoren den gesamten Netzanschlusspunkt erfassen.
+- Wahlweise getrennte positive Netzbezugs-/Einspeisewerte oder ein vorzeichenbehafteter bidirektionaler CT-Netzsensor (W/kW). Nur die gewählte Quelle wird genutzt. Vorzeichenrichtung muss bestätigt werden; keine automatische Annahme. Der Messpunkt muss in beiden Modi den gesamten Netzanschlusspunkt erfassen. Native Sensoren für Bezug, Einspeisung und Netto-Netzleistung (Bezug positiv).
 - Native Diagnose- und Modellsensoren mit Status-Attributen. Unbekannte oder unplausible Werte sowie zu alte Leistungswerte werden nicht durch Null ersetzt.
 - Unabhängig testbarer Python-Kern, CI-Konfiguration, HACS-Metadaten.
 
@@ -40,6 +40,14 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
 - Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
+
+### Bidirektionalen CT-Sensor konfigurieren
+
+1. Integrationsoptionen → Netzstrom und PV → Netzleistungsmessung: **Ein bidirektionaler CT-Sensor**.
+2. Sensor zuordnen. In HA und Solix anhand bekannter Bezugs- und Einspeisesituationen das Vorzeichen prüfen.
+3. Positiv = Netzbezug oder positiv = Einspeisung wählen. Solange die Richtung nicht bestätigt ist, bleibt die Nettoberechnung unbekannt; Rohleistung bleibt sichtbar.
+4. Überprüfen: Bezug und Einspeisung werden als nichtnegative Werte angezeigt. Netto-Netzleistung ist immer Bezug minus Einspeisung, bei Einspeisung also negativ. Rechnerischer Überschuss ist max(0, Einspeisung − Bezug). Alter, Verfügbarkeit und Einheit bleiben geprüft.
+5. Die bisherigen getrennten Zuordnungen können erhalten bleiben; sie werden im CT-Modus nicht gelesen. Umgekehrt wird der CT-Sensor im getrennten Modus ignoriert.
 
 Alternative manuelle Installation: Nur den Ordner `custom_components/thermal_energy_manager` mit seinen Unterordnern in das gleichnamige Verzeichnis unter dem HA-Konfigurationsordner kopieren und neu starten.
 

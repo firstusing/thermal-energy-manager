@@ -55,7 +55,10 @@
           "heat_pump_thermal": "WP gemessene Wärmeleistung",
           "heat_pump_nominal_electric": "WP Nennaufnahme (W)",
           "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)",
-          "temperature_strict_age": "Temperatur-Altersgrenze strikt anwenden (Modell)"
+          "temperature_strict_age": "Temperatur-Altersgrenze strikt anwenden (Modell)",
+          "grid_meter_mode": "Netzleistungsmessung",
+          "grid_signed": "Bidirektionaler CT-Netzsensor",
+          "grid_positive_direction": "Vorzeichenrichtung CT",
         }
       }
     },
@@ -63,7 +66,9 @@
       "already_configured": "TEM ist bereits eingerichtet."
     },
     "error": {
-      "hysteresis": "Die Einschaltschwelle muss über der Ausschaltschwelle liegen."
+      "hysteresis": "Die Einschaltschwelle muss über der Ausschaltschwelle liegen.",
+      "ct_required": "Bitte den bidirektionalen CT-Sensor zuordnen.",
+      "distinct_meter": "Für den Modus mit zwei Sensoren müssen unterschiedliche Entitäten verwendet werden."
     }
   },
   "options": {
@@ -140,11 +145,14 @@
       },
       "energy": {
         "title": "Netzstrom und PV",
-        "description": "Änderungen werden lokal gespeichert. Keine Aktorsteuerung.",
+        "description": "Wähle zwei positive Sensoren für Bezug und Einspeisung oder einen bidirektionalen CT-Gesamtleistungssensor. Nur der gewählte Modus wird ausgewertet. Prüfe die Vorzeichenrichtung bei bekanntem Netzbezug bzw. Einspeisung; bis dahin bleibt die Richtung unbekannt.",
         "data": {
           "grid_import": "Netzbezug",
           "grid_export": "Netzeinspeisung",
-          "power_stale_s": "Maximales Alter Netzleistung (s)"
+          "power_stale_s": "Maximales Alter Netzleistung (s)",
+          "grid_meter_mode": "Netzleistungsmessung",
+          "grid_signed": "Bidirektionaler CT-Netzsensor",
+          "grid_positive_direction": "Vorzeichenrichtung CT"
         }
       },
       "diagnostics": {
@@ -175,7 +183,9 @@
       }
     },
     "error": {
-      "hysteresis": "Die Einschaltschwelle muss über der Ausschaltschwelle liegen."
+      "hysteresis": "Die Einschaltschwelle muss über der Ausschaltschwelle liegen.",
+      "ct_required": "Bitte den bidirektionalen CT-Sensor zuordnen.",
+      "distinct_meter": "Für den Modus mit zwei Sensoren müssen unterschiedliche Entitäten verwendet werden."
     }
   }
 }

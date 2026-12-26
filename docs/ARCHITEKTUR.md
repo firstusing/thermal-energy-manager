@@ -28,7 +28,7 @@ Ein späterer, separater Aktoradapter darf erst nach dokumentierter Freigabe ent
 | Öl | Bedarfsgerechte Ergänzung, kein Laden der Garage mit Öl als Ziel. Brennerfreigabe ist nicht tatsächlicher Brennerbetrieb. Heizzeitprofil 05:00–22:00 als frühere Vorgabe; dynamischer Warmwasserbedarf separat. |
 | Heizkreise | Beliebige Heizkreis-/Raumzuordnung, frei wählbare climate-Entitäten; 22/20 °C als einstellbare Raumkomfortvorgaben. Mindestvolumenstrom und Mischventile vor Pumpensteuerung prüfen. Kein starrer Sommer-/Winterkalender. |
 | Warmwasser | Eigener Bedarfs- und Zirkulationsmanager; Trinkwasserhydraulik, Temperaturmessung und Hygiene vor automatischer Desinfektion klären. |
-| Wärmepumpe | Optionales lesendes Monitoring mit Nennwerten und Ein-/Austritt, Betrieb/Freigabe, Leistung; initial deaktiviert (0.2.1). PV-Optimierung und Regelung erst später nach Prüfung der Herstellervorgaben. |
+| Wärmepumpe | Optionales lesendes Monitoring mit Nennwerten und Ein-/Austritt, Betrieb/Freigabe, Leistung; initial deaktiviert (0.2.1). PV-Optimierung und Regelung erst später nach Prüfung der Herstellervorgaben. Netzleistung: getrennte oder signed CT-Messung mit bestätigter Vorzeichenkonvention (0.2.2). |
 | Prognose | Ertragsprognose physikalisch getrennt von PV-Prognose; keine automatische Komfortabsenkung ohne Freigabe. |
 | Diagnose | Wiederholung kritisch 5 min, Warnung 30 min, Initialisierung 60 s, geplantes Entscheidungsprotokoll 90 Tage, Entwarnung; Störungsbestätigung quittiert Meldung, nicht Fehler oder Sperre. |
 | UI | Eine zentrale responsive deutschsprachige Seitenleisten-Oberfläche, helle/dunkle Themes, Live-Hydraulikschema, gekennzeichnete Schätzungen, Details und Trends. Keine weitere Lovelace-Karte erforderlich. |

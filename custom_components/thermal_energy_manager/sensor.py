@@ -14,6 +14,9 @@ DESCRIPTIONS = (
     ("garage_release", "Garage – temperaturbasierte Beladefreigabe (Modell)", None, "mdi:database-arrow-up"),
     ("garage_energy", "Garage – geschätzte Wärmereserve", "kWh", "mdi:heat-wave"),
     ("grid_surplus", "Rechnerischer Netzstromüberschuss", "W", "mdi:transmission-tower-export"),
+    ("grid_import_power", "Netzbezug (TEM)", "W", "mdi:transmission-tower-import"),
+    ("grid_export_power", "Netzeinspeisung (TEM)", "W", "mdi:transmission-tower-export"),
+    ("grid_net_power", "Netto-Netzleistung (Bezug positiv)", "W", "mdi:transmission-tower"),
     ("health", "Messwertdiagnose", None, "mdi:shield-search"),
 )
 
@@ -59,6 +62,9 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
             return {"messwerte": data["values"], "status": data["quality"], "hinweise": data["warnings"],
                     "ungueltig": data["invalid"], "aktualitaet_offen": data["age_warnings"], "quellen": {key: {k: info[k] for k in ("entity", "raw", "unit")} for key, info in data["readings"].items()},
                     "protokollfehler": self.coordinator.journal_error, "aussage": "Keine sicherheitstechnische Freigabe."}
+        if self.key in ("grid_surplus", "grid_import_power", "grid_export_power", "grid_net_power"):
+            grid = self.coordinator.data["grid"]
+            return {"messmodus":grid["mode"], "ct_vorzeichen":grid["positive_direction"], "status":grid["status"]}
         if self.key == "garage_energy":
             return {"methode":"Drei gleich große Zonen, ohne Verluste", "volumen_l":self.coordinator.config["garage_volume"],
                     "referenz_c":self.coordinator.config["energy_reference"],
