@@ -4,13 +4,14 @@ import sys
 import types
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import patch, AsyncMock
 
 UTC = datetime(2026, 12, 21, 19, 5, tzinfo=timezone.utc)
 
 class MockCoordinator:
     def __init__(self, hass, *args, **kwargs):
         self.hass = hass
+        self.last_update_success = True
 
 class MockStore:
     def __init__(self, *args, **kwargs):
@@ -103,6 +104,65 @@ class CoordinatorPreview(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("cellar_upper",d["age_warnings"])
         self.assertIsNone(d["values"]["cellar_upper"])
         self.assertIsNone(d["garage_release"])
+
+    async def test_signed_mode_ignores_old_sensors_and_preserves_unknown(self):
+        c=self.make_coordinator()
+        c.config.update(grid_meter_mode="signed",grid_signed="sensor.ct",grid_positive_direction="unconfirmed")
+        c.hass.states["sensor.ct"]=reported("-1.2","kW",3)
+        d=await c._async_update_data()
+        self.assertFalse(d["invalid"])
+        self.assertEqual(d["values"]["grid_signed"],-1200)
+        self.assertIsNone(d["grid_surplus"])
+        c.config["grid_positive_direction"]="import"
+        d=await c._async_update_data()
+        self.assertEqual(d["grid_surplus"],1200)
+        self.assertEqual(d["grid_import_power"],0)
+        self.assertEqual(d["grid_export_power"],1200)
+        c.hass.states["sensor.ct"]=reported("-1.2","kW",181)
+        d=await c._async_update_data()
+        self.assertIsNone(d["grid_surplus"])
+        self.assertEqual(d["invalid"],["grid_signed"])
+
+    async def test_actual_virtual_service_only_after_arm(self):
+        from custom_components.thermal_energy_manager.const import TEST_HELPER
+        c=self.make_coordinator()
+        c.config.update(operation_mode="execution_test",execution_model="solar_garage")
+        # Fresh temperature allows a valid false solar model.
+        c.hass.states["garage_lower"]=reported("60","°C",0)
+        c.hass.states[TEST_HELPER]=reported("on",None,0)
+        calls=[]
+        async def service(domain, action, data, blocking):
+            calls.append((domain,action,data,blocking))
+            c.hass.states[TEST_HELPER]=reported("off",None,0)
+        c.hass.services=stub(async_call=AsyncMock(side_effect=service))
+        await c._async_update_data()
+        self.assertFalse(calls)
+        c.start_execution_test(True)
+        d=await c._async_update_data()
+        self.assertEqual(calls,[("input_boolean","turn_off",{"entity_id":TEST_HELPER},True)])
+        self.assertEqual(d["execution"]["helper_state"],"off")
+        self.assertEqual(d["execution"]["last_command"],"AUS")
+        await c._async_update_data()
+        self.assertEqual(len(calls),1)
+        c.stop_execution_test()
+        c.hass.states[TEST_HELPER]=reported("on",None,0)
+        await c._async_update_data()
+        self.assertEqual(len(calls),1)
+
+    async def test_test_failure_disarms(self):
+        from custom_components.thermal_energy_manager.const import TEST_HELPER
+        c=self.make_coordinator()
+        c.config.update(operation_mode="execution_test",execution_model="solar_garage")
+        c.hass.states["garage_lower"]=reported("60","°C",0)
+        c.hass.states[TEST_HELPER]=reported("on",None,0)
+        c.hass.services=stub(async_call=AsyncMock(side_effect=RuntimeError("test failure")))
+        c.start_execution_test(True)
+        with self.assertLogs("custom_components.thermal_energy_manager.coordinator",level="ERROR"):
+            d=await c._async_update_data()
+        self.assertFalse(d["execution"]["armed"])
+        self.assertEqual(c.hass.services.async_call.await_count,1)
+        d=await c._async_update_data()
+        self.assertEqual(c.hass.services.async_call.await_count,1)
 
 if __name__=="__main__":
     unittest.main()

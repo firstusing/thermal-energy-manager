@@ -1,4 +1,4 @@
-"""Native admin-only frontend and read-only snapshot API."""
+"""Admin-only frontend, read-only snapshot API and bounded virtual-test session API."""
 from pathlib import Path
 import voluptuous as vol
 
@@ -16,6 +16,7 @@ async def async_setup_panel_resources(hass):
         StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), False)
     ])
     websocket_api.async_register_command(hass, websocket_snapshot)
+    websocket_api.async_register_command(hass, websocket_execution_test)
 
 
 async def async_add_panel(hass):
@@ -48,6 +49,7 @@ def websocket_snapshot(hass, connection, msg):
         "version": VERSION,
         "data": coordinator.data,
         "coordinator_ok": coordinator.last_update_success,
+        "execution": coordinator.execution_snapshot(),
         "settings": coordinator.config,
         "labels": ROLE_LABELS,
         "roles": {"temperature": TEMPERATURE_ROLES, "actor": ACTOR_ROLES,
@@ -56,3 +58,26 @@ def websocket_snapshot(hass, connection, msg):
         "event_count": len(coordinator.journal.events),
         "journal_error": coordinator.journal_error,
     })
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/execution_test",
+    vol.Required("action"): vol.In(("start", "stop")),
+    vol.Optional("confirmed", default=False): bool,
+})
+@callback
+def websocket_execution_test(hass, connection, msg):
+    coordinator = next(iter(hass.data.get(DOMAIN, {}).values()), None)
+    if coordinator is None:
+        connection.send_error(msg["id"], "not_found", "TEM-Integration ist noch nicht eingerichtet.")
+        return
+    try:
+        # The only direct command is start/stop of a bounded virtual test session.
+        if msg["action"] == "start":
+            coordinator.start_execution_test(msg["confirmed"])
+        else:
+            coordinator.stop_execution_test()
+    except ValueError as err:
+        connection.send_error(msg["id"], "not_allowed", str(err))
+        return
+    connection.send_result(msg["id"], coordinator.execution_snapshot())

@@ -4,7 +4,7 @@
 
 Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenübersicht, modularen Wärmequellen, Speichern und Verbrauchern. Entitäten und Räume werden lokal zugeordnet. Keine privaten Entitätsnamen, Adressen, Fotos, Zugangsdaten oder Betriebsdaten werden in einem öffentlichen Repository gespeichert.
 
-## Stand 0.2.1
+## Stand 0.2.2
 
 - Config Flow und Options Flow: feste Rollen für eine Referenz-Topologie, optionale Entitätszuordnung über grafische Selektoren. Beliebige Modulinstanzen folgen in einer späteren Version.
 - Coordinator: HA-Zustände alle zehn Sekunden lesend abfragen; 60 s Initialisierung; Einheit, Plausibilität und Alter prüfen; ältere Temperaturmeldungen bleiben lesbar und als Aktualität offen gekennzeichnet. Strikte Prüfung intern optional, bei Leistungen obligatorisch. Ein regelmäßig neu veröffentlichtes, aber veraltetes VBus-Signal kann dadurch nicht sicher erkannt werden; eine eigene Quell-Telemetrie ist geplant.
@@ -13,7 +13,7 @@ Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenüb
 - Panel: admin-geschützte WebSocket-Schnittstelle, responsives Schema, Entscheidungen, Diagnose und Konfigurationsübersicht.
 - Journal: lokale persistente Zustands- und Entscheidungsereignisse, 90 Tage / höchstens 10.000, 200 im Panel.
 - Options Flow: nach Themen gruppiert, erhält die bisherigen Zuordnungen.
-- Kein Schreibpfad: keine Switch-Plattform, keine Dienste, keine Aktoraufrufe und kein produktiver Betriebsmodus.
+- Kein realer Schreibpfad: keine Switch-Plattform und kein produktiver Betriebsmodus. Optionaler admin-geschützter, zeitlich begrenzter Testpfad zu einem festen virtuellen input_boolean; Freigabe im RAM.
 
 ## Vorgesehene Architektur
 

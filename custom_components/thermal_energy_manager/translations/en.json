@@ -59,6 +59,8 @@
           "grid_meter_mode": "Netzleistungsmessung",
           "grid_signed": "Bidirektionaler CT-Netzsensor",
           "grid_positive_direction": "Vorzeichenrichtung CT",
+          "operation_mode": "Betriebsmodus",
+          "execution_model": "Modell für Ausführungstest"
         }
       }
     },
@@ -83,7 +85,8 @@
           "circuits": "Heizkreise und Warmwasser",
           "energy": "Netzstrom und PV",
           "diagnostics": "Messwertdiagnose",
-          "heat_pump": "Wärmepumpe"
+          "heat_pump": "Wärmepumpe",
+          "operation": "Betriebsmodus und Ausführungstest"
         }
       },
       "storage": {
@@ -179,6 +182,14 @@
           "heat_pump_thermal": "WP gemessene Wärmeleistung",
           "heat_pump_nominal_electric": "WP Nennaufnahme (W)",
           "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)"
+        }
+      },
+      "operation": {
+        "title": "Betriebsmodus und Ausführungstest",
+        "description": "Nur lesend ist Standard. Ausführungstest schreibt nach ausdrücklichem Start im Panel maximal 15 Minuten ausschließlich auf input_boolean.tem_ausfuehrungstest. Dieser Helfer darf keine Anlage steuern. Reale Geräte bleiben gesperrt.",
+        "data": {
+          "operation_mode": "Betriebsmodus",
+          "execution_model": "Modell für Ausführungstest"
         }
       }
     },
