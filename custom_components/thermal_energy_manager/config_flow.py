@@ -15,7 +15,7 @@ GROUPS = {
     "sources": ("outdoor", "wood_active", "wood_pump", "oil_enable"),
     "heat_pump": ("heat_pump_enabled", *HEAT_PUMP_ROLES, "heat_pump_nominal_electric", "heat_pump_nominal_thermal"),
     "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump"),
-    "energy": ("grid_import", "grid_export", "power_stale_s"),
+    "energy": ("grid_meter_mode", "grid_import", "grid_export", "grid_signed", "grid_positive_direction", "power_stale_s"),
     "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "temperature_strict_age", "startup_s"),
 }
 
@@ -63,6 +63,12 @@ def schema(values=None, keys=None):
 
 def errors_for(values):
     errors = {}
+    if values.get("grid_meter_mode") == "signed":
+        if not values.get("grid_signed"):
+            errors["grid_signed"] = "ct_required"
+        # "unconfirmed" is intentional: raw CT remains readable, no direction is inferred.
+    if values.get("grid_meter_mode") == "separate" and values.get("grid_import") and values.get("grid_import") == values.get("grid_export"):
+        errors["grid_export"] = "distinct_meter"
     for solar in ("solar_house", "solar_garage"):
         if values[f"{solar}_on"] <= values[f"{solar}_off"]:
             errors[f"{solar}_on"] = "hysteresis"
@@ -79,7 +85,7 @@ class ThermalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         errors = {}
         if user_input is not None:
-            errors = errors_for(user_input)
+            errors = errors_for({**DEFAULTS, **user_input})
             if not errors:
                 return self.async_create_entry(title="Thermal Energy Manager", data=user_input)
         return self.async_show_form(step_id="user", data_schema=schema(user_input), errors=errors)
