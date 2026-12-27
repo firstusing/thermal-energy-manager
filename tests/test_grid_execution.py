@@ -1,8 +1,8 @@
 import unittest
-from custom_components.thermal_energy_manager.const import DEFAULTS, TEST_HELPER
+from custom_components.thermal_energy_manager.const import DEFAULTS, resolved_config
 from custom_components.thermal_energy_manager.grid import grid_power
 from custom_components.thermal_energy_manager.readings import normalize_reading
-from custom_components.thermal_energy_manager.execution import ExecutionTest
+from custom_components.thermal_energy_manager.live import SolarLive
 
 class GridTests(unittest.TestCase):
     def test_signed_import_positive(self):
@@ -37,41 +37,59 @@ class GridTests(unittest.TestCase):
             self.assertIsNone(normalize_reading(raw,unit,"signed_power",age,180)[0])
         self.assertIsNone(normalize_reading("-10","W","power",0,180)[0])
 
-class ExecutionTests(unittest.TestCase):
+class LiveTests(unittest.TestCase):
     def setUp(self):
-        self.cfg={**DEFAULTS,"operation_mode":"execution_test"}
-        self.runner=ExecutionTest()
-        self.valid={"solar_house":{"state":True,"age_unconfirmed":False}}
+        # Fictional values for software tests only; not installation recommendations.
+        self.cfg={**DEFAULTS,"operation_mode":"live","live_house_enabled":True,
+                  "live_house_confirmed":True,"live_house_permit":"binary_sensor.test_local_permit",
+                  "house_solar_pump":"switch.test_solar","live_house_store_max":80,
+                  "live_house_collector_min":5,"live_house_collector_max":95}
+        self.values={"collector_house":70,"cellar_lower":50,"cellar_upper":55,"house_solar_pump":False}
+        self.readings={k:{"age_s":0} for k in self.values}
+        self.runner=SolarLive("house")
+    def plan(self, now, permit=True, age=0, init=False):
+        return self.runner.plan(self.cfg,now,init,self.values,self.readings,permit,age)
 
-    def test_default_and_restart_block(self):
-        self.assertIsNone(self.runner.plan(20,self.cfg,self.valid,False,"off"))
-        with self.assertRaises(ValueError):
-            self.runner.arm(10,DEFAULTS,"off",True)
-        with self.assertRaises(ValueError):
-            self.runner.arm(10,self.cfg,"off",False)
-        with self.assertRaises(ValueError):
-            self.runner.arm(10,self.cfg,None,True)
-        with self.assertRaises(ValueError):
-            self.runner.arm(10,{**self.cfg,"wood_pump":TEST_HELPER},"off",True)
+    def test_simulation_and_old_mode_never_commands(self):
+        self.assertEqual(resolved_config({"operation_mode":"execution_test"})["operation_mode"],"read_only")
+        self.cfg["operation_mode"]="read_only"
+        self.assertIsNone(self.plan(300)[1])
+        self.assertIsNone(self.plan(999)[1])
 
-    def test_valid_on_off_dedup_stop(self):
-        self.runner.arm(10,self.cfg,"off",True)
-        self.assertEqual(self.runner.plan(20,self.cfg,self.valid,False,"off"),"turn_on")
-        self.assertIsNone(self.runner.plan(21,self.cfg,self.valid,False,"on"))
-        self.assertEqual(self.runner.plan(22,self.cfg,{"solar_house":{"state":False}},False,"on"),"turn_off")
-        self.runner.stop()
-        self.assertIsNone(self.runner.plan(23,self.cfg,self.valid,False,"off"))
+    def test_real_model_on_off_hysteresis_feedback(self):
+        self.assertIsNone(self.plan(0)[1])
+        self.assertIsNone(self.plan(59)[1])
+        self.assertIs(self.plan(60)[1],True)
+        self.runner.sent(True,60)
+        self.assertIsNone(self.plan(65)[1])
+        self.values["house_solar_pump"]=True
+        self.assertIsNone(self.plan(70)[1])
+        self.values["collector_house"]=51
+        self.assertIsNone(self.plan(71)[1])
+        self.assertIs(self.plan(131)[1],False)
 
-    def test_expired_unknown_old_initializing_and_missing(self):
-        self.runner.arm(10,self.cfg,"off",True)
-        self.assertIsNone(self.runner.plan(20,self.cfg,self.valid,True,"off"))
-        self.assertIsNone(self.runner.plan(20,self.cfg,{"solar_house":{"state":None}},False,"off"))
-        self.assertIsNone(self.runner.plan(20,self.cfg,{"solar_house":{"state":True,"age_unconfirmed":True}},False,"off"))
-        self.assertIsNone(self.runner.plan(910,self.cfg,self.valid,False,"off"))
-        self.assertFalse(self.runner.snapshot(911,self.cfg,"off")["armed"])
-        self.runner.arm(920,self.cfg,"off",True)
-        self.assertIsNone(self.runner.plan(930,self.cfg,self.valid,False,"unavailable"))
-        self.assertFalse(self.runner.snapshot(931,self.cfg,None)["armed"])
+    def test_local_permit_missing_stale_boundaries_and_conflict(self):
+        self.assertIsNone(self.plan(0,False)[1])
+        self.assertIsNone(self.plan(100,True,61)[1])
+        self.values["cellar_upper"]=80
+        self.assertIn("Betriebsgrenzen",self.plan(100)[0])
+        self.values["cellar_upper"]=55
+        self.readings["cellar_lower"]["age_s"]=61
+        self.assertIn("zu alt",self.plan(100)[0])
+        self.readings["cellar_lower"]["age_s"]=0
+        self.cfg["wood_pump"]="switch.test_solar"
+        self.assertIn("eindeutiger",self.plan(100)[0])
+
+    def test_feedback_timeout_and_external_change(self):
+        self.plan(0)
+        self.assertIs(self.plan(60)[1],True)
+        self.runner.sent(True,60)
+        self.assertIsNone(self.plan(80)[1])
+        self.assertTrue(self.runner.fault)
+        self.runner=SolarLive("house")
+        self.plan(100)
+        self.values["house_solar_pump"]=True
+        self.assertIn("externe Zustandsänderung",self.plan(101)[0])
 
 if __name__=="__main__":
     unittest.main()

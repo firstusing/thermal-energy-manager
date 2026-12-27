@@ -1,8 +1,8 @@
 # Thermal Energy Manager (TEM)
 
-**Version 0.2.2 – Simulation und isolierter virtueller Ausführungstest**
+**Version 0.2.3 – Simulation / Live**
 
-Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Diese Version zeigt Messwerte und modellhafte Anforderungen an. Sie ersetzt keine vorhandenen Automationen. Optionaler, zeitbegrenzter Ausführungstest ausschließlich am isolierten virtuellen Helfer; keine realen Aktor-Schaltbefehle.
+Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Im Modus Simulation werden keine Anlagenaktoren geschaltet. Im Live-Modus kann TEM die ausdrücklich freigegebene normale Solarthermie-Regelung übernehmen, ausschließlich unter unabhängig wirksamer lokaler Schutz- und Ausfallregelung. Andere Module bleiben Modell/Monitoring.
 
 ## Was bereits enthalten ist
 
@@ -18,7 +18,7 @@ Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Spei
 - Temperaturbasierte Modellfreigabe für Überschussbeladung (beide Kellerzonen 55 °C über 10 min, Pause bei 52 °C).
 - Geschätzte Wärmereserve aus drei gleich großen Garagen-Speicherzonen; vorläufiger Volumenwert 861 l ist editierbar, kein Messwert.
 - Wahlweise getrennte positive Netzbezugs-/Einspeisewerte oder ein vorzeichenbehafteter bidirektionaler CT-Netzsensor (W/kW). Nur die gewählte Quelle wird genutzt. Vorzeichenrichtung muss bestätigt werden; keine automatische Annahme. Der Messpunkt muss in beiden Modi den gesamten Netzanschlusspunkt erfassen. Native Sensoren für Bezug, Einspeisung und Netto-Netzleistung (Bezug positiv).
-- Betriebsmodus: standardmäßig nur lesend; optionaler 15-Minuten-Ausführungstest eines ausgewählten Modells auf einem dedizierten, nicht mit der Anlage verbundenen HA-Helfer. Start nur nach expliziter Bestätigung, Stop oder Ablauf, Neustart/Reload beendet den Test. Kein physischer Aktorpfad.
+- Betriebsmodus: zwei Optionen, Simulation oder Live. Keine virtuellen Helfer, kein Zeitlimit. Live-Schaltung für die normal differenzgeregelten Solarpumpen Haus und Garage nach separater fachlicher Freigabe und eindeutiger Zuordnung. Separate Live-Hysterese beginnt erst unter gültiger Freigabe; kein Befehl bei unklaren Daten oder Schutz-/Grenzwertverletzung.
 - Native Diagnose- und Modellsensoren mit Status-Attributen. Unbekannte oder unplausible Werte sowie zu alte Leistungswerte werden nicht durch Null ersetzt.
 - Unabhängig testbarer Python-Kern, CI-Konfiguration, HACS-Metadaten.
 
@@ -35,9 +35,9 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 7. Parameter und Entitätszuordnung sind in den Optionen der Integration änderbar.
 8. Die erzeugten Entities erscheinen beim Gerät „Thermal Energy Manager“. Das TEM-Panel ist in der Seitenleiste für Administratoren sichtbar. Die Konfigurationsansicht verlinkt auf die nativen HA-Integrationsoptionen.
 
-### Update von 0.1.0 / 0.2.0 / 0.2.1
+### Update von 0.1.0 / 0.2.0 / 0.2.1 / 0.2.2
 
-- Dateien im Repository aktualisieren, eine Version 0.2.2 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
+- Dateien im Repository aktualisieren, eine Version 0.2.3 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
 - Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
@@ -50,14 +50,15 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 4. Überprüfen: Bezug und Einspeisung werden als nichtnegative Werte angezeigt. Netto-Netzleistung ist immer Bezug minus Einspeisung, bei Einspeisung also negativ. Rechnerischer Überschuss ist max(0, Einspeisung − Bezug). Alter, Verfügbarkeit und Einheit bleiben geprüft.
 5. Die bisherigen getrennten Zuordnungen können erhalten bleiben; sie werden im CT-Modus nicht gelesen. Umgekehrt wird der CT-Sensor im getrennten Modus ignoriert.
 
-### Isolierter Ausführungstest
+### Betriebsmodus Simulation / Live
 
-- In Home Assistant unter Helfer einen **Schalter (input_boolean)** mit der exakten Entity-ID `input_boolean.tem_ausfuehrungstest` anlegen. Er darf mit **keiner Automation, keinem Skript und keinem realen Aktor** verknüpft sein. Den Helfer niemals an eine physische Steuerung anbinden.
-- Integrationsoptionen → Betriebsmodus und Ausführungstest → **Ausführungstest – nur virtueller Helfer** und Modell (Solar Haus, Solar Garage oder Garagebeladung) auswählen. Anschließend bleibt der Test noch inaktiv.
-- Im TEM-Panel → Übersicht → Betriebsmodus bestätigen, dass der Helfer keine Anlage steuert, und den Test für 15 Minuten starten.
-- TEM spiegelt nur boolesche, hinsichtlich HA-Meldealter bestätigte Modellzustände in diesen Helfer, niemals in Anlagenaktoren. Bei unklarer Aktualität, fehlendem Wert, Ausfall oder Initialisierung kein Testbefehl. Bei Fehler/Rückmeldung fehlt: Stopp.
-- Testende über die Schaltfläche, Zeitlimit, Reload oder Neustart; bereits ausgelöste Aktionen können noch abgeschlossen werden. Helfer bleibt im letzten Zustand. Konfigurierte Testbereitschaft bleibt erhalten, die Freigabe dagegen nicht.
-- „Nur lesend“ wieder auswählen, wenn der Test abgeschlossen ist. Bestehende Automationen unverändert lassen. Eine produktive Heizungsregelung ist **nicht implementiert**.
+- Die ehemalige Einstellung Ausführungstest aus 0.2.2 wird als Simulation behandelt. Kein bisheriger virtueller Test aktiviert reale Aktoren.
+- Integrationsoptionen → Betriebsmodus: **Simulation** oder **Live**. Keine zweite Laufzeituhr und kein manueller Testhelfer. Auswahl bleibt über Neustarts erhalten, Initialisierung und Freigabeprüfungen laufen erneut.
+- Für die Live-Schaltung sind unter **Live-Freigaben Solarthermie** pro gewünschtem Modul die fachlich bestätigte Schutz-/Ausfallregelung, alleinige normale Schaltzuständigkeit, eine tatsächliche lokale Reglerfreigabe als binary_sensor (mit aktueller Meldung) und fachlich bestätigte normale Betriebsgrenzen erforderlich. Diese Werte sind absichtlich nicht voreingestellt. Keine künstliche oder ständig wahre Freigabequelle verwenden. Die unabhängige lokale Regelung muss auch bei HA-/Netzwerkausfall jederzeit Vorrang haben und beide Schaltzustände absichern.
+- Unter Solarthermie muss der richtige, eindeutige real schaltbare Pumpenaktor bereits zugeordnet sein. Nicht parallel zu bisherigen Automationen oder einer anderen normalen Steuerung betreiben. Übergabe mit fachkundiger Person klären; bestehende Schutzfunktionen nicht abschalten.
+- TEM schaltet nur innerhalb aller bestätigten Grenzen und mit aktuellen Messwerten, unter Nutzung der konfigurierten Ein-/Aus-Differenzverzögerungen. Bei fehlender Freigabe oder Grenzverletzung werden keine weiteren Befehle gesendet; lokale Regelung muss übernehmen. Kein Zwangs-Aus, weil dies Schutzfunktionen unterlaufen könnte. Bei unbekannter Rückmeldung/konkurrierendem Schaltzustand wird das Modul gesperrt.
+- Der Wechsel auf Simulation stoppt neue TEM-Befehle, führt aber keinen pauschalen Ausschaltbefehl aus und reaktiviert keine anderen Automationen. Bereits begonnene Befehle können noch abgeschlossen werden. Geregelte Rückübernahme durch die bisher zuständige Steuerung ist erforderlich.
+- Feststoffpumpe, Ölbrenner, Schicht- und Transferpumpen, Heizkreise, Warmwasser und Wärmepumpe werden **nicht** geschaltet. Die Garagenbeladebedingung ist keine vollständige hydraulische Transferregelung.
 
 Alternative manuelle Installation: Nur den Ordner `custom_components/thermal_energy_manager` mit seinen Unterordnern in das gleichnamige Verzeichnis unter dem HA-Konfigurationsordner kopieren und neu starten.
 
@@ -72,7 +73,7 @@ node --check custom_components/thermal_energy_manager/frontend/panel.js
 node tests/test_frontend.cjs
 ```
 
-Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.2.2 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.2.3 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
 
 ## Dokumentation
 
@@ -82,7 +83,7 @@ Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lok
 
 ## Status
 
-Die freie Modulanzahl, volle thermische Regelung, Heizkreis-/TRV-Bedarfsmodelle, Warmwasser/Zirkulation, Prognosen, Langzeitstatistik, automatische Benachrichtigungen, Export/Import und Optimierung mit Bestätigung sind **Roadmap**. Das aktuelle Panel zeigt das feste Referenzmodell; die Eingabe erfolgt über die Integrationsoptionen. Produktive Steuerung bleibt deaktiviert. HACS-Aufnahme in den Standardkatalog ist nicht erfolgt.
+Die freie Modulanzahl, volle thermische Regelung, Heizkreis-/TRV-Bedarfsmodelle, Warmwasser/Zirkulation, Prognosen, Langzeitstatistik, automatische Benachrichtigungen, Export/Import und Optimierung mit Bestätigung sind **Roadmap**. Das aktuelle Panel zeigt das feste Referenzmodell; die Eingabe erfolgt über die Integrationsoptionen. Vollständige produktive Anlagensteuerung bleibt Entwicklungsziel; normale Solar-Live-Anforderungen sind nur unter den beschriebenen unabhängigen Freigaben möglich. HACS-Aufnahme in den Standardkatalog ist nicht erfolgt.
 
 ## Lizenz
 

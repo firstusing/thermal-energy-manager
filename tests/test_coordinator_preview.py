@@ -1,4 +1,4 @@
-"""Simulate HA state reads; no actual Home Assistant install or device commands."""
+"""Simulate HA state reads and service calls; no actual HA or devices."""
 import importlib
 import sys
 import types
@@ -123,46 +123,42 @@ class CoordinatorPreview(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(d["grid_surplus"])
         self.assertEqual(d["invalid"],["grid_signed"])
 
-    async def test_actual_virtual_service_only_after_arm(self):
-        from custom_components.thermal_energy_manager.const import TEST_HELPER
+    async def test_actual_live_switch_and_return_to_simulation(self):
         c=self.make_coordinator()
-        c.config.update(operation_mode="execution_test",execution_model="solar_garage")
-        # Fresh temperature allows a valid false solar model.
-        c.hass.states["garage_lower"]=reported("60","°C",0)
-        c.hass.states[TEST_HELPER]=reported("on",None,0)
+        # Fictional fixture settings; not actual plant parameters.
+        c.config.update(operation_mode="live",live_house_enabled=True,live_house_confirmed=True,
+                        live_house_permit="binary_sensor.local_permit",house_solar_pump="switch.test_solar",
+                        live_house_store_max=80,live_house_collector_min=5,live_house_collector_max=95,
+                        solar_house_start_s=0,solar_house_stop_s=0)
+        c.entry.data.update(c.config)
+        c.hass.states["binary_sensor.local_permit"]=reported("on",None,0)
+        c.hass.states["switch.test_solar"]=reported("off",None,0)
+        c.hass.states["cellar_upper"]=reported("60","°C",0)
+        c.hass.states["collector_house"]=reported("75","°C",0)
         calls=[]
         async def service(domain, action, data, blocking):
             calls.append((domain,action,data,blocking))
-            c.hass.states[TEST_HELPER]=reported("off",None,0)
+            c.hass.states["switch.test_solar"]=reported("on" if action=="turn_on" else "off",None,0)
         c.hass.services=stub(async_call=AsyncMock(side_effect=service))
-        await c._async_update_data()
-        self.assertFalse(calls)
-        c.start_execution_test(True)
         d=await c._async_update_data()
-        self.assertEqual(calls,[("input_boolean","turn_off",{"entity_id":TEST_HELPER},True)])
-        self.assertEqual(d["execution"]["helper_state"],"off")
-        self.assertEqual(d["execution"]["last_command"],"AUS")
+        self.assertEqual(calls,[("switch","turn_on",{"entity_id":"switch.test_solar"},True)])
+        self.assertEqual(d["live"]["mode"],"live")
         await c._async_update_data()
         self.assertEqual(len(calls),1)
-        c.stop_execution_test()
-        c.hass.states[TEST_HELPER]=reported("on",None,0)
-        await c._async_update_data()
+        c.entry.data["operation_mode"]="read_only"
+        c.hass.states["collector_house"]=reported("60","°C",0)
+        d=await c._async_update_data()
+        self.assertEqual(d["live"]["mode"],"read_only")
         self.assertEqual(len(calls),1)
 
-    async def test_test_failure_disarms(self):
-        from custom_components.thermal_energy_manager.const import TEST_HELPER
+    async def test_live_unconfirmed_never_switches(self):
         c=self.make_coordinator()
-        c.config.update(operation_mode="execution_test",execution_model="solar_garage")
-        c.hass.states["garage_lower"]=reported("60","°C",0)
-        c.hass.states[TEST_HELPER]=reported("on",None,0)
-        c.hass.services=stub(async_call=AsyncMock(side_effect=RuntimeError("test failure")))
-        c.start_execution_test(True)
-        with self.assertLogs("custom_components.thermal_energy_manager.coordinator",level="ERROR"):
-            d=await c._async_update_data()
-        self.assertFalse(d["execution"]["armed"])
-        self.assertEqual(c.hass.services.async_call.await_count,1)
+        c.config.update(operation_mode="live",live_house_enabled=True)
+        c.entry.data.update(c.config)
+        c.hass.services=stub(async_call=AsyncMock())
         d=await c._async_update_data()
-        self.assertEqual(c.hass.services.async_call.await_count,1)
+        self.assertIn("nicht bestätigt",d["live"]["modules"]["house"]["status"])
+        c.hass.services.async_call.assert_not_awaited()
 
 if __name__=="__main__":
     unittest.main()
