@@ -4,7 +4,7 @@
 
 Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenübersicht, modularen Wärmequellen, Speichern und Verbrauchern. Entitäten und Räume werden lokal zugeordnet. Keine privaten Entitätsnamen, Adressen, Fotos, Zugangsdaten oder Betriebsdaten werden in einem öffentlichen Repository gespeichert.
 
-## Stand 0.2.3
+## Stand 0.3.0
 
 - Config Flow und Options Flow: feste Rollen für eine Referenz-Topologie, optionale Entitätszuordnung über grafische Selektoren. Beliebige Modulinstanzen folgen in einer späteren Version.
 - Coordinator: HA-Zustände alle zehn Sekunden lesend abfragen; 60 s Initialisierung; Einheit, Plausibilität und Alter prüfen; ältere Temperaturmeldungen bleiben lesbar und als Aktualität offen gekennzeichnet. Strikte Prüfung intern optional, bei Leistungen obligatorisch. Ein regelmäßig neu veröffentlichtes, aber veraltetes VBus-Signal kann dadurch nicht sicher erkannt werden; eine eigene Quell-Telemetrie ist geplant.
@@ -13,12 +13,13 @@ Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenüb
 - Panel: admin-geschützte WebSocket-Schnittstelle, responsives Schema, Entscheidungen, Diagnose und Konfigurationsübersicht.
 - Journal: lokale persistente Zustands- und Entscheidungsereignisse, 90 Tage / höchstens 10.000, 200 im Panel.
 - Options Flow: nach Themen gruppiert, erhält die bisherigen Zuordnungen.
-- Live-Pfad für normale Solarthermie nur nach separat bestätigten lokalen Schutz-/Ausfallfunktionen, aktiver lokaler Freigabe, gültiger Temperaturgrenzen und eindeutiger Schaltzuständigkeit; unabhängige Hysterese mit Rückmeldungsüberwachung. Alle weiteren Module ohne Schreibpfad. Simulation sendet keinerlei Anlagen-Schaltbefehle.
+- Strategy: Temperaturdifferenzen, dynamische Heizwasserreserve, TRV-/Bedarfsmeldungen, Öl-/WP-Bedarf und Transfertrend. Feststoffkontakt und Pumpentakten werden beobachtet, daraus wird keine Abschaltung berechnet.
+- Live-Pfad für normale Solarthermie, Schichtung, Speichertransfer und Heizkreispumpen nur nach separat bestätigten lokalen Schutz-/Ausfallfunktionen, aktiver lokaler Freigabe, gültiger Temperaturgrenzen und eindeutiger Schaltzuständigkeit; unabhängige Hysterese mit Rückmeldungsüberwachung. Feststoff, Öl, Warmwasserzirkulation und Wärmepumpe ohne Schreibpfad. Simulation sendet keinerlei Anlagen-Schaltbefehle.
 
 ## Vorgesehene Architektur
 
 Konfigurationsmodell -> Leseschicht -> validierte Momentaufnahme -> Module -> zentrale Entscheidung -> protokolliertes Modellresultat.
-Ein späterer, separater Aktoradapter darf erst nach dokumentierter Freigabe entwickelt und aktiviert werden.
+Ein separater Aktoradapter für acht normale Pumpen ist vorhanden, darf aber nur nach dokumentierter modulspezifischer Freigabe verwendet werden.
 
 | Bereich | Entwurf / nächste Schritte |
 |---|---|

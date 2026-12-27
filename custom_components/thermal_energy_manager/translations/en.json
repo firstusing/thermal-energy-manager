@@ -72,7 +72,50 @@
           "live_garage_permit": "Solar Garage: echte lokale Reglerfreigabe",
           "live_garage_store_max": "Solar Garage: bestätigte Speicher-Obergrenze (°C)",
           "live_garage_collector_min": "Solar Garage: bestätigte Kollektor-Untergrenze (°C)",
-          "live_garage_collector_max": "Solar Garage: bestätigte Kollektor-Obergrenze (°C)"
+          "live_garage_collector_max": "Solar Garage: bestätigte Kollektor-Obergrenze (°C)",
+          "transfer_on": "Speichertransfer Ein-Differenz (K)",
+          "transfer_off": "Speichertransfer Aus-Differenz (K)",
+          "transfer_delay_s": "Speichertransfer Differenzverzögerung (s)",
+          "layer_on": "Schichtung Ein-Differenz (K)",
+          "layer_off": "Schichtung Aus-Differenz (K)",
+          "layer_delay_s": "Schichtpumpe Differenzverzögerung (s)",
+          "dynamic_reserve_enabled": "Dynamische Heizwasserreserve im Modell",
+          "transfer_monitor_delay_s": "Transfer: Beobachtungszeit Temperaturtrend (s)",
+          "solar_house_normal_max": "Solar Haus: normale Ladezielgrenze (°C, keine Sicherheitsgrenze)",
+          "solar_garage_normal_max": "Solar Garage: normale Ladezielgrenze (°C, keine Sicherheitsgrenze)",
+          "heating_storage_target": "Heizwasser-Solltemperatur (vorhandener HA-Helfer)",
+          "oil_day_start_h": "Öl – normales Heizzeitfenster Beginn (Stunde)",
+          "oil_day_end_h": "Öl – normales Heizzeitfenster Ende (Stunde)",
+          "oil_hysteresis": "Heizwasser-Sollwert Hysterese (K, Modell)",
+          "wood_cycle_window_s": "Feststoff: Beobachtungsfenster Pumpentakten (s)",
+          "heating_demand_1": "Heizkreis 1: lokales Heizbedarfssignal (optional)",
+          "heating_demand_2": "Heizkreis 2: lokales Heizbedarfssignal (optional)",
+          "heating_demand_3": "Heizkreis 3: lokales Heizbedarfssignal (optional)",
+          "dhw_demand": "Warmwasserbedarf (echtes Bedarfssignal)",
+          "dhw_circulation_demand": "Zirkulationsbedarf (echtes Bedarfssignal)",
+          "climates_1": "Heizkreis 1: zugeordnete Raumthermostate",
+          "climates_2": "Heizkreis 2: zugeordnete Raumthermostate",
+          "climates_3": "Heizkreis 3: zugeordnete Raumthermostate",
+          "comfort_day": "Komfort Tag (°C, Referenz)",
+          "comfort_night": "Komfort Nacht (°C, Referenz)",
+          "live_layer_pump_enabled": "Schichtpumpe: Live erlauben",
+          "live_layer_pump_confirmed": "Schichtpumpe: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_layer_pump_permit": "Schichtpumpe: echte lokale Reglerfreigabe",
+          "live_garage_load_pump_enabled": "Transferpumpe zur Garage: Live erlauben",
+          "live_garage_load_pump_confirmed": "Transferpumpe zur Garage: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_garage_load_pump_permit": "Transferpumpe zur Garage: echte lokale Reglerfreigabe",
+          "live_garage_unload_pump_enabled": "Transferpumpe von Garage: Live erlauben",
+          "live_garage_unload_pump_confirmed": "Transferpumpe von Garage: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_garage_unload_pump_permit": "Transferpumpe von Garage: echte lokale Reglerfreigabe",
+          "live_heating_pump_1_enabled": "Heizkreis 1: Live erlauben",
+          "live_heating_pump_1_confirmed": "Heizkreis 1: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_heating_pump_1_permit": "Heizkreis 1: echte lokale Reglerfreigabe",
+          "live_heating_pump_2_enabled": "Heizkreis 2: Live erlauben",
+          "live_heating_pump_2_confirmed": "Heizkreis 2: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_heating_pump_2_permit": "Heizkreis 2: echte lokale Reglerfreigabe",
+          "live_heating_pump_3_enabled": "Heizkreis 3: Live erlauben",
+          "live_heating_pump_3_confirmed": "Heizkreis 3: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_heating_pump_3_permit": "Heizkreis 3: echte lokale Reglerfreigabe"
         }
       }
     },
@@ -99,7 +142,8 @@
           "diagnostics": "Messwertdiagnose",
           "heat_pump": "Wärmepumpe",
           "operation": "Betriebsmodus",
-          "live_control": "Live-Freigaben Solarthermie"
+          "live_control": "Live-Freigaben Solarthermie",
+          "live_circulation": "Live-Freigaben Speicher und Heizkreise"
         }
       },
       "storage": {
@@ -118,7 +162,15 @@
           "load_pause": "Keller Beladepause (°C)",
           "load_delay_s": "Beladeverzögerung (s)",
           "garage_volume": "Garage Volumen (l, Annahme)",
-          "energy_reference": "Wärmereserve Referenz (°C)"
+          "energy_reference": "Wärmereserve Referenz (°C)",
+          "transfer_on": "Speichertransfer Ein-Differenz (K)",
+          "transfer_off": "Speichertransfer Aus-Differenz (K)",
+          "transfer_delay_s": "Speichertransfer Differenzverzögerung (s)",
+          "layer_on": "Schichtung Ein-Differenz (K)",
+          "layer_off": "Schichtung Aus-Differenz (K)",
+          "layer_delay_s": "Schichtpumpe Differenzverzögerung (s)",
+          "dynamic_reserve_enabled": "Dynamische Heizwasserreserve im Modell",
+          "transfer_monitor_delay_s": "Transfer: Beobachtungszeit Temperaturtrend (s)"
         }
       },
       "solar": {
@@ -136,7 +188,9 @@
           "solar_garage_on": "Garage Ein-Differenz (K)",
           "solar_garage_off": "Garage Aus-Differenz (K)",
           "solar_garage_start_s": "Garage Ein-Verzögerung (s)",
-          "solar_garage_stop_s": "Garage Aus-Verzögerung (s)"
+          "solar_garage_stop_s": "Garage Aus-Verzögerung (s)",
+          "solar_house_normal_max": "Solar Haus: normale Ladezielgrenze (°C, keine Sicherheitsgrenze)",
+          "solar_garage_normal_max": "Solar Garage: normale Ladezielgrenze (°C, keine Sicherheitsgrenze)"
         }
       },
       "sources": {
@@ -146,7 +200,12 @@
           "outdoor": "Außentemperatur",
           "wood_active": "Feststoff aktiv",
           "wood_pump": "Feststoffpumpe",
-          "oil_enable": "Ölbrenner-Freigabe"
+          "oil_enable": "Ölbrenner-Freigabe",
+          "heating_storage_target": "Heizwasser-Solltemperatur (vorhandener HA-Helfer)",
+          "oil_day_start_h": "Öl – normales Heizzeitfenster Beginn (Stunde)",
+          "oil_day_end_h": "Öl – normales Heizzeitfenster Ende (Stunde)",
+          "oil_hysteresis": "Heizwasser-Sollwert Hysterese (K, Modell)",
+          "wood_cycle_window_s": "Feststoff: Beobachtungsfenster Pumpentakten (s)"
         }
       },
       "circuits": {
@@ -156,7 +215,17 @@
           "heating_pump_1": "Heizkreis 1",
           "heating_pump_2": "Heizkreis 2",
           "heating_pump_3": "Heizkreis 3",
-          "dhw_pump": "Warmwasser-Zirkulation"
+          "dhw_pump": "Warmwasser-Zirkulation",
+          "heating_demand_1": "Heizkreis 1: lokales Heizbedarfssignal (optional)",
+          "heating_demand_2": "Heizkreis 2: lokales Heizbedarfssignal (optional)",
+          "heating_demand_3": "Heizkreis 3: lokales Heizbedarfssignal (optional)",
+          "dhw_demand": "Warmwasserbedarf (echtes Bedarfssignal)",
+          "dhw_circulation_demand": "Zirkulationsbedarf (echtes Bedarfssignal)",
+          "climates_1": "Heizkreis 1: zugeordnete Raumthermostate",
+          "climates_2": "Heizkreis 2: zugeordnete Raumthermostate",
+          "climates_3": "Heizkreis 3: zugeordnete Raumthermostate",
+          "comfort_day": "Komfort Tag (°C, Referenz)",
+          "comfort_night": "Komfort Nacht (°C, Referenz)"
         }
       },
       "energy": {
@@ -199,7 +268,7 @@
       },
       "operation": {
         "title": "Betriebsmodus",
-        "description": "Simulation liest und berechnet; Live schaltet die ausdrücklich freigegebenen Solarthermie-Module bei gültigen Freigaben. Rückkehr zu Simulation beendet weitere TEM-Schaltbefehle. Kein automatischer Pumpen-Aus-Befehl.",
+        "description": "Simulation berechnet; Live schaltet normal regelbare und separat freigegebene Solar-, Speicher- und Heizkreispumpen. Feststoff, Öl, Trinkwasser und WP bleiben Modell/Monitoring. Wechsel auf Simulation stoppt neue TEM-Befehle.",
         "data": {
           "operation_mode": "Betriebsmodus"
         }
@@ -221,6 +290,30 @@
           "live_garage_store_max": "Solar Garage: bestätigte Speicher-Obergrenze (°C)",
           "live_garage_collector_min": "Solar Garage: bestätigte Kollektor-Untergrenze (°C)",
           "live_garage_collector_max": "Solar Garage: bestätigte Kollektor-Obergrenze (°C)"
+        }
+      },
+      "live_circulation": {
+        "title": "Live-Freigaben Speicher und Heizkreise",
+        "description": "Nur für normale Zirkulation, nach geprüfter hydraulischer Zuordnung, unabhängiger lokaler Schutz- und Ausfallregelung und eindeutiger Schaltzuständigkeit. Für Speichertransfer müssen beide Speichergrenzen bestätigt sein; Heizkreise benötigen bestätigten Mindestvolumenstrom und echte lokale Reglerfreigabe.",
+        "data": {
+          "live_layer_pump_enabled": "Schichtpumpe: Live erlauben",
+          "live_layer_pump_confirmed": "Schichtpumpe: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_layer_pump_permit": "Schichtpumpe: echte lokale Reglerfreigabe",
+          "live_garage_load_pump_enabled": "Transferpumpe zur Garage: Live erlauben",
+          "live_garage_load_pump_confirmed": "Transferpumpe zur Garage: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_garage_load_pump_permit": "Transferpumpe zur Garage: echte lokale Reglerfreigabe",
+          "live_garage_unload_pump_enabled": "Transferpumpe von Garage: Live erlauben",
+          "live_garage_unload_pump_confirmed": "Transferpumpe von Garage: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_garage_unload_pump_permit": "Transferpumpe von Garage: echte lokale Reglerfreigabe",
+          "live_heating_pump_1_enabled": "Heizkreis 1: Live erlauben",
+          "live_heating_pump_1_confirmed": "Heizkreis 1: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_heating_pump_1_permit": "Heizkreis 1: echte lokale Reglerfreigabe",
+          "live_heating_pump_2_enabled": "Heizkreis 2: Live erlauben",
+          "live_heating_pump_2_confirmed": "Heizkreis 2: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_heating_pump_2_permit": "Heizkreis 2: echte lokale Reglerfreigabe",
+          "live_heating_pump_3_enabled": "Heizkreis 3: Live erlauben",
+          "live_heating_pump_3_confirmed": "Heizkreis 3: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+          "live_heating_pump_3_permit": "Heizkreis 3: echte lokale Reglerfreigabe"
         }
       }
     },

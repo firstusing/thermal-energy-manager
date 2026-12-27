@@ -3,6 +3,7 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.device_registry import DeviceInfo
 from .const import DOMAIN, VERSION
+from .strategy import LABELS
 
 
 DESCRIPTIONS = (
@@ -19,6 +20,8 @@ DESCRIPTIONS = (
     ("grid_net_power", "Netto-Netzleistung (Bezug positiv)", "W", "mdi:transmission-tower"),
     ("health", "Messwertdiagnose", None, "mdi:shield-search"),
 )
+
+DESCRIPTIONS += tuple(("strategy_"+k, label+" – Modell", None, "mdi:state-machine") for k,label in LABELS.items())
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -50,13 +53,16 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
             if not any(value is not None for value in data["values"].values()):
                 return "Keine Daten"
             return "Keine erkannten Hinweise"
-        value = data.get(self.key)
+        value = data["strategy"]["decisions"].get(self.key[9:],{}).get("state") if self.key.startswith("strategy_") else data.get(self.key)
         if isinstance(value, bool):
             return "Bedingung erfüllt" if value else "Bedingung nicht erfüllt"
         return value
 
     @property
     def extra_state_attributes(self):
+        if self.key.startswith("strategy_"):
+            d=self.coordinator.data["strategy"]["decisions"].get(self.key[9:],{})
+            return {"begruendung":d.get("detail"),"aktualitaet_offen":d.get("age_unconfirmed"),"aussage":"Modellentscheidung, keine Sicherheitsfreigabe."}
         if self.key == "health":
             data = self.coordinator.data
             return {"messwerte": data["values"], "status": data["quality"], "hinweise": data["warnings"],
