@@ -1,4 +1,4 @@
-"""Shared configuration for the simulation and isolated test."""
+"""Shared configuration for the simulation and conditional live operation."""
 DOMAIN = "thermal_energy_manager"
 TEMPERATURE_ROLES = (
     "cellar_upper", "cellar_lower", "garage_upper", "garage_middle",
@@ -25,10 +25,12 @@ DEFAULTS = {
     "temperature_strict_age": False, "heat_pump_enabled": False,
     "heat_pump_nominal_electric": 900.0, "heat_pump_nominal_thermal": 2000.0,
     "grid_meter_mode": "separate", "grid_positive_direction": "unconfirmed",
-    "operation_mode": "read_only", "execution_model": "solar_house",
+    "operation_mode": "read_only", "live_stale_s": 60,
+    "live_house_enabled": False, "live_house_confirmed": False,
+    "live_garage_enabled": False, "live_garage_confirmed": False,
 }
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 PANEL_PATH = "thermal-energy-manager"
 ROLE_LABELS = {'cellar_upper': 'Keller oben', 'cellar_lower': 'Keller unten', 'garage_upper': 'Garage oben', 'garage_middle': 'Garage Mitte', 'garage_lower': 'Garage unten', 'collector_house': 'Kollektor Haus', 'collector_garage': 'Kollektor Garage', 'outdoor': 'Außentemperatur', 'wood_active': 'Feststoff aktiv', 'oil_enable': 'Ölbrenner-Freigabe', 'wood_pump': 'Feststoffpumpe', 'house_solar_pump': 'Solarpumpe Haus', 'garage_solar_pump': 'Solarpumpe Garage', 'garage_load_pump': 'Transferpumpe zur Garage', 'garage_unload_pump': 'Transferpumpe von Garage', 'layer_pump': 'Schichtpumpe', 'heating_pump_1': 'Heizkreis 1', 'heating_pump_2': 'Heizkreis 2', 'heating_pump_3': 'Heizkreis 3', 'dhw_pump': 'Warmwasser-Zirkulation', 'grid_import': 'Netzbezug', 'grid_export': 'Netzeinspeisung', 'solar_house_on': 'Haus Ein-Differenz (K)', 'solar_house_off': 'Haus Aus-Differenz (K)', 'solar_house_start_s': 'Haus Ein-Verzögerung (s)', 'solar_house_stop_s': 'Haus Aus-Verzögerung (s)', 'solar_garage_on': 'Garage Ein-Differenz (K)', 'solar_garage_off': 'Garage Aus-Differenz (K)', 'solar_garage_start_s': 'Garage Ein-Verzögerung (s)', 'solar_garage_stop_s': 'Garage Aus-Verzögerung (s)', 'load_min': 'Keller Beladefreigabe (°C)', 'load_pause': 'Keller Beladepause (°C)', 'load_delay_s': 'Beladeverzögerung (s)', 'cellar_warning': 'Keller Warnschwelle (°C)', 'garage_warning': 'Garage Warnschwelle (°C)', 'stale_s': 'Maximales Alter HA-Messwert (s)', 'startup_s': 'Initialisierungszeit (s)', 'garage_volume': 'Garage Volumen (l, Annahme)', 'energy_reference': 'Wärmereserve Referenz (°C)', 'power_stale_s': 'Maximales Alter Netzleistung (s)'}
 
@@ -46,19 +48,36 @@ ROLE_LABELS.update({
     "heat_pump_nominal_thermal": "WP Nennwärmeleistung (W)",
 })
 
-# Only this isolated virtual HA helper can receive a service call in 0.2.2.
-TEST_HELPER = "input_boolean.tem_ausfuehrungstest"
-TEST_DURATION_S = 900
+# Live control scope is deliberately limited to normal solar circulation.
+LIVE_CHANNELS = ("house", "garage")
+LIVE_PERMIT_ROLES = tuple(f"live_{c}_permit" for c in LIVE_CHANNELS)
+LIVE_LIMIT_KEYS = tuple(f"live_{c}_{k}" for c in LIVE_CHANNELS for k in ("store_max", "collector_min", "collector_max"))
 SELECT_OPTIONS = {
     "grid_meter_mode": {"separate": "Zwei Sensoren (Bezug + Einspeisung)", "signed": "Ein bidirektionaler CT-Sensor"},
     "grid_positive_direction": {"unconfirmed": "Noch nicht geprüft", "import": "Positiv = Netzbezug; negativ = Einspeisung", "export": "Positiv = Einspeisung; negativ = Netzbezug"},
-    "operation_mode": {"read_only": "Simulation – nur lesend", "execution_test": "Ausführungstest – nur virtueller Helfer"},
-    "execution_model": {"solar_house": "Solar Haus", "solar_garage": "Solar Garage", "garage_release": "Garagebeladung"},
+    "operation_mode": {"read_only": "Simulation", "live": "Live"},
 }
 ROLE_LABELS.update({
     "grid_signed": "Bidirektionaler CT-Netzsensor",
     "grid_meter_mode": "Netzleistungsmessung",
     "grid_positive_direction": "Vorzeichenrichtung CT",
     "operation_mode": "Betriebsmodus",
-    "execution_model": "Modell für Ausführungstest",
+    "live_stale_s": "Live: maximales HA-Meldealter (s)",
 })
+for c, title in (("house", "Solar Haus"), ("garage", "Solar Garage")):
+    ROLE_LABELS.update({
+        f"live_{c}_enabled": f"{title}: Schalten erlauben",
+        f"live_{c}_confirmed": f"{title}: lokale Schutzfunktionen und alleinige Schaltzuständigkeit fachlich bestätigt",
+        f"live_{c}_permit": f"{title}: echte lokale Reglerfreigabe",
+        f"live_{c}_store_max": f"{title}: bestätigte Speicher-Obergrenze (°C)",
+        f"live_{c}_collector_min": f"{title}: bestätigte Kollektor-Untergrenze (°C)",
+        f"live_{c}_collector_max": f"{title}: bestätigte Kollektor-Obergrenze (°C)",
+    })
+
+def resolved_config(saved):
+    cfg = {**DEFAULTS, **dict(saved)}
+    # Older virtual-test mode is never interpreted as an authorization for live control.
+    if cfg["operation_mode"] not in ("read_only", "live"):
+        cfg["operation_mode"] = "read_only"
+    cfg.pop("execution_model", None)
+    return cfg

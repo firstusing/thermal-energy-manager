@@ -1,4 +1,4 @@
-/* Thermal Energy Manager 0.2.2 — only reads the authenticated snapshot. */
+/* Thermal Energy Manager 0.2.3 — only reads the authenticated snapshot. */
 const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const number = (v, digits=1) => typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}) : "—";
 const reading = (v, unit="", digits=1) => typeof v === "number" && Number.isFinite(v) ? `${number(v,digits)}${unit ? " "+unit : ""}` : "—";
@@ -40,10 +40,6 @@ class TEMPanel extends HTMLElement {
     this.error = null;
     this.inflight = false;
     this.timer = null;
-    this.testConfirmed = false;
-    this.testPending = false;
-    this.testError = null;
-    this.shadowRoot.addEventListener("change", e=>{if(e.target?.id==="tem-test-confirm"){this.testConfirmed=e.target.checked;this.render();}});
     this.shadowRoot.addEventListener("click", e => {
       const button = e.target.closest("button[data-action]");
       if (!button) return;
@@ -52,8 +48,6 @@ class TEMPanel extends HTMLElement {
       if (action === "filter") {this.filter=button.dataset.value;this.render();}
       if (action === "diagnostic-filter") {this.diagnosticFilter=button.dataset.value;this.render();}
       if (action === "refresh") this.refresh();
-      if (action === "test-start") this.testAction("start");
-      if (action === "test-stop") this.testAction("stop");
     });
   }
   set hass(value) {
@@ -79,16 +73,6 @@ class TEMPanel extends HTMLElement {
       this.snapshot=data;this.error=null;
     }catch(error){this.error=String(error?.message||"TEM konnte nicht erreicht werden.");}
     finally{this.inflight=false;if(this.isConnected)this.render();}
-  }
-  async testAction(action){
-    if(!this._hass||this.testPending||(action==="start"&&!this.testConfirmed))return;
-    this.testPending=true;this.testError=null;this.render();
-    try{
-      const result=await this._hass.callWS({type:"thermal_energy_manager/execution_test",action,confirmed:this.testConfirmed});
-      if(this.snapshot)this.snapshot.execution=result;
-      this.testConfirmed=false;
-    }catch(error){this.testError=String(error?.message||"Testaktion fehlgeschlagen.");}
-    finally{this.testPending=false;if(this.isConnected){this.render();await this.refresh();}}
   }
   label(role){return this.snapshot?.labels?.[role]||role;}
   val(role){return this.snapshot?.data?.values?.[role];}
@@ -185,16 +169,10 @@ class TEMPanel extends HTMLElement {
     <div><div class="config-row"><span>Netto-Netzleistung (Bezug positiv)</span><strong>${esc(reading(g.net_w,"W",0))}</strong></div><div class="config-row"><span>Rechnerischer Überschuss</span><strong>${esc(reading(g.surplus_w,"W",0))}</strong></div></div>
     </div>${g.mode==="signed"?`<div class="config-row"><span>CT-Rohleistung (vorzeichenbehaftet)</span><strong>${esc(reading(g.signed_raw_w,"W",0))}</strong></div>`:""}<div class="entity" style="margin-top:8px">${esc(configured||"Noch nicht zugeordnet")}</div></div></section>`;
   }
-  executionPanel(){
-    const x=this.snapshot.execution||this.snapshot.data.execution||{};
-    const names={solar_house:"Solar Haus",solar_garage:"Solar Garage",garage_release:"Garagebeladung"};
-    const remaining=Math.max(0,Number(x.remaining_s||0));
-    const time=Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");
-    const unavailable=this.error||!this.snapshot.coordinator_ok||this.testPending;
-    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Betriebsmodus</h2><div class="caption">Reale Heizungsaktoren bleiben gesperrt.</div></div><span class="tag ${x.armed?"warn":""}">${x.armed?"Virtueller Ausführungstest aktiv":x.configured?"Test bereit · nur lesend":"Simulation · nur lesend"}</span></div>
-    <div class="panel-body"><div class="config-row"><span>Gewähltes Modell</span><strong>${esc(names[x.model]||"—")}</strong></div><div class="config-row"><span>Virtueller Testhelfer</span><strong>${esc(x.helper_state==="on"?"Ein":x.helper_state==="off"?"Aus":"Nicht verfügbar")}</strong></div><div class="entity">${esc(x.helper||"input_boolean.tem_ausfuehrungstest")}</div>
-    ${x.configured?`<div class="config-row"><span>Status</span><strong>${esc(x.status)}</strong></div><div class="config-row"><span>Letzter Testbefehl</span><strong>${esc(x.last_command||"—")}</strong></div>${x.armed?`<div class="config-row"><span>Verbleibende Testzeit</span><strong>${esc(time)} min</strong></div><button class="btn" data-action="test-stop" ${this.testPending?"disabled":""}>Test beenden</button>`:`<label class="caption" style="display:flex;align-items:center;gap:8px;margin:12px 0"><input type="checkbox" id="tem-test-confirm" ${this.testConfirmed?"checked":""}> Der Testhelfer ist mit keiner realen Anlagensteuerung verknüpft.</label><button class="btn primary" data-action="test-start" ${!this.testConfirmed||unavailable||!["on","off"].includes(x.helper_state)?"disabled":""}>15 Minuten Ausführungstest starten</button>`}`:`<div class="caption" style="margin-top:10px">Ausführungstest in den Integrationsoptionen unter Betriebsmodus aktivieren.</div>`}
-    ${this.testError?`<div class="notice" style="margin-top:10px">${esc(this.testError)}</div>`:""}<div class="caption" style="margin-top:10px">Der Test spiegelt eine bestätigte Modellentscheidung in einen virtuellen Helfer. Bei unklaren Messwerten keine Testbefehle. Beim Stoppen bleibt der Helfer im letzten Zustand.</div></div></section>`;
+  livePanel(){
+    const x=this.snapshot.data.live||{mode:"read_only",modules:{}};
+    const states=x.modules||{};
+    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Betriebsmodus</h2><div class="caption">${x.mode==="live"?"Reale Schaltbefehle nur für freigegebene Solar-Module.":"Keine TEM-Schaltbefehle."}</div></div><span class="tag ${x.mode==="live"?"warn":""}">${x.mode==="live"?"Live":"Simulation"}</span></div><div class="panel-body"><div class="config-grid">${["house","garage"].map(c=>{const m=states[c]||{};return `<div><div class="config-row"><strong>Solarthermie ${c==="house"?"Haus":"Garage"}</strong><span class="tag ${m.fault?"warn":""}">${esc(m.status||"Simulation")}</span></div><div class="config-row"><span>Lokale Reglerfreigabe</span><strong>${esc(state(m.permit))}</strong></div><div class="config-row"><span>Letzter TEM-Befehl</span><strong>${esc(m.last_command||"—")}</strong></div><div class="entity">${esc(m.entity||"Nicht zugeordnet")}</div></div>`;}).join("")}</div><div class="caption" style="margin-top:12px">Garagebeladung, Feststoff, Öl, Heizkreise, Warmwasser und WP sind weiterhin Modell/Monitoring. Wechsel zu Simulation beendet weitere TEM-Befehle, übergibt aber nicht automatisch die Regelung an alte Automationen.</div><a class="btn" style="margin-top:10px;display:inline-flex" href="/config/integrations/integration/thermal_energy_manager">Betriebsmodus ändern</a></div></section>`;
   }
   eventList(events){
     if(!events.length)return '<div class="empty">Keine passenden Ereignisse vorhanden.</div>';
@@ -211,18 +189,18 @@ class TEMPanel extends HTMLElement {
       ${this.kpi("Netzstromüberschuss",number(d.grid_surplus,0),"W",d.grid_surplus==null?(d.grid?.status||"Netzmesswerte prüfen"):(d.grid?.mode==="signed"?"Aus bidirektionalem CT-Sensor":"Rechnerisch aus Bezug und Einspeisung"),"energy")}
       ${this.kpi("Schaltmeldungen Ein",known?active+" / "+known:"—","","Nur bekannte Aktor-Zustände","pump")}
     </div>
-    <div class="main-grid"><section class="panel"><div class="panel-head"><div><h2>Anlagenübersicht</h2><div class="caption">HA-Messwerte · funktionale Verbindungen</div></div><span class="tag">Nur lesend</span></div>${this.diagram()}</section>
+    <div class="main-grid"><section class="panel"><div class="panel-head"><div><h2>Anlagenübersicht</h2><div class="caption">HA-Messwerte · funktionale Verbindungen</div></div><span class="tag">${d.live?.mode==="live"?"Live":"Simulation"}</span></div>${this.diagram()}</section>
     <div class="side"><section class="panel"><div class="panel-head"><h2>Modellentscheidungen</h2></div><div class="panel-body">${this.decision("solar_house","Solar Haus","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_house_delta,"K"))}</div>${this.decision("solar_garage","Solar Garage","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_garage_delta,"K"))}</div>${this.decision("garage_release","Garagebeladung","tank")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Messwertdiagnose</h2><button class="btn" data-action="tab" data-value="diagnostics">Details</button></div><div class="panel-body">${this.warningPanel()}</div></section></div></div>
     ${this.gridPanel()}
-    ${this.executionPanel()}
+    ${this.livePanel()}
     ${this.heatPump()}
     <div class="bottom"><section class="panel"><div class="panel-head"><h2>Pumpen und Aktoren</h2><span class="caption">Gemeldete Zustände</span></div><div class="panel-body pumps">${mapped.map(k=>`<div class="pump-row"><div class="labelgroup">${icon(k==="oil_enable"?"heat":"pump")}<span>${esc(this.label(k))}</span></div>${this.tag(this.val(k))}</div>`).join("")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Letzte Ereignisse</h2><button class="btn" data-action="tab" data-value="log">Protokoll</button></div><div class="panel-body">${this.eventList((this.snapshot.events||[]).slice(0,6))}</div></section></div>`;
   }
   log(){
     const all=this.snapshot.events||[];
-    const events=all.filter(e=>this.filter==="all"||(this.filter==="warnings"&&e.level==="warning")||(this.filter==="switch"&&(e.key.startsWith("switch:")||e.key.startsWith("execution:")))||(this.filter==="model"&&["solar_house","solar_garage","garage_release","mode"].includes(e.key)));
+    const events=all.filter(e=>this.filter==="all"||(this.filter==="warnings"&&e.level==="warning")||(this.filter==="switch"&&(e.key.startsWith("switch:")||e.key.startsWith("live:")))||(this.filter==="model"&&["solar_house","solar_garage","garage_release","mode"].includes(e.key)));
     return `<section class="panel"><div class="panel-head"><div><h2>Entscheidungsprotokoll</h2><div class="caption">${esc(this.snapshot.event_count)} lokale Einträge · maximal 90 Tage / 10.000 Ereignisse · letzte 200 angezeigt</div></div></div><div class="panel-body"><div class="filters">${[["all","Alle"],["model","Modell"],["warnings","Warnungen"],["switch","Schaltmeldungen"]].map(([k,l])=>`<button class="btn ${this.filter===k?"selected":""}" data-action="filter" data-value="${k}">${l}</button>`).join("")}</div>${this.eventList(events)}</div></section>`;
   }
   diagnostics(){
@@ -244,24 +222,23 @@ class TEMPanel extends HTMLElement {
       ["Solar Garage",["solar_garage_on","solar_garage_off","solar_garage_start_s","solar_garage_stop_s"]],
       ["Wärmepumpe",["heat_pump_enabled","heat_pump_nominal_electric","heat_pump_nominal_thermal"]],
       ["Netzstrom",["grid_meter_mode","grid_positive_direction","grid_signed","grid_import","grid_export"]],
-      ["Betriebsmodus",["operation_mode","execution_model"]],
+      ["Betriebsmodus",["operation_mode"]],
       ["Diagnose",["cellar_warning","garage_warning","stale_s","temperature_strict_age","power_stale_s","startup_s"]]
     ];
-    const textValue=v=>({separate:"Zwei Sensoren",signed:"Ein bidirektionaler CT-Sensor",unconfirmed:"Noch nicht geprüft",import:"Positiv = Netzbezug",export:"Positiv = Einspeisung",read_only:"Nur lesend",execution_test:"Virtueller Ausführungstest",solar_house:"Solar Haus",solar_garage:"Solar Garage",garage_release:"Garagebeladung"})[v]||v;
+    const textValue=v=>({separate:"Zwei Sensoren",signed:"Ein bidirektionaler CT-Sensor",unconfirmed:"Noch nicht geprüft",import:"Positiv = Netzbezug",export:"Positiv = Einspeisung",read_only:"Simulation",live:"Live"})[v]||v;
     return `<section class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>Konfiguration</h2><div class="caption">Parameter und Entitätszuordnung werden in den Integrationsoptionen bearbeitet.</div></div><a class="btn primary" href="/config/integrations/integration/thermal_energy_manager">${icon("setting")} Integration öffnen</a></div><div class="panel-body"><div class="caption">Die vorhandenen Zuordnungen aus v0.1.0 bleiben erhalten. Die Konfigurationsbereiche Speicher, Solarthermie, Wärmeerzeuger, Wärmepumpe, Heizkreise, Netzstrom, Betriebsmodus und Diagnose sind getrennt auswählbar. Entitäten sind optional.</div></div></section><div class="config-grid">${groups.map(([name,keys])=>`<section class="panel"><div class="panel-head"><h2>${esc(name)}</h2></div><div class="panel-body">${keys.map(k=>`<div class="config-row"><span>${esc(this.label(k))}</span><span>${esc(typeof cfg[k]==="boolean"?(cfg[k]?"Ja":"Nein"):typeof cfg[k]==="string"?textValue(cfg[k]):number(cfg[k],Number.isInteger(cfg[k])?0:1))}</span></div>`).join("")}</div></section>`).join("")}</div>`;
   }
   render(){
     const d=this.snapshot?.data;
     const bad=this.error||(this.snapshot&&!this.snapshot.coordinator_ok);
-    const x=this.snapshot?.execution||d?.execution;
-    const mode=d?.initializing?"Initialisierung":x?.armed?"Ausführungstest · nur Helfer":"Simulation · nur lesend";
+    const mode=d?.initializing?"Initialisierung":d?.live?.mode==="live"?"Live":"Simulation";
     const nav=[["overview","Übersicht","grid"],["log","Entscheidungen","list"],["diagnostics","Diagnose","shield"],["config","Konfiguration","setting"]];
     const body=!this.snapshot?'<div class="panel loading">Warte auf TEM-Messwerte …</div>':this.tab==="log"?this.log():this.tab==="diagnostics"?this.diagnostics():this.tab==="config"?this.config():this.overview();
     this.shadowRoot.innerHTML=`<style>${CSS}</style><main class="shell">
-      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.2.2")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
+      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.2.3")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
       ${bad?`<div class="global-error"><strong>Aktuelle Daten nicht bestätigt.</strong> ${esc(this.error||"Letzte Koordinator-Aktualisierung fehlgeschlagen.")} ${d?"Die letzte Momentaufnahme wird noch angezeigt.":""}</div>`:""}
       <nav class="tabs" aria-label="TEM Bereiche" role="tablist">${nav.map(([key,label,ic])=>`<button class="nav" role="tab" aria-selected="${this.tab===key}" data-action="tab" data-value="${key}">${icon(ic)}${label}</button>`).join("")}</nav>
-      ${body}<div class="foot">Keine realen Aktor-Schaltbefehle · Ausführungstest nur virtueller Helfer · Keine Sicherheitsfreigabe</div>
+      ${body}<div class="foot">Live nur für fachlich freigegebene Solar-Module · Keine Sicherheitsfreigabe durch TEM</div>
     </main>`;
     const menu=this.shadowRoot.querySelector("ha-menu-button");if(menu){menu.hass=this._hass;menu.narrow=this._narrow;}
   }

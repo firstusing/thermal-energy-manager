@@ -3,7 +3,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS, LIVE_PERMIT_ROLES, LIVE_LIMIT_KEYS, LIVE_CHANNELS, resolved_config
 
 GROUPS = {
     "storage": ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower",
@@ -16,7 +16,8 @@ GROUPS = {
     "heat_pump": ("heat_pump_enabled", *HEAT_PUMP_ROLES, "heat_pump_nominal_electric", "heat_pump_nominal_thermal"),
     "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump"),
     "energy": ("grid_meter_mode", "grid_import", "grid_export", "grid_signed", "grid_positive_direction", "power_stale_s"),
-    "operation": ("operation_mode", "execution_model"),
+    "operation": ("operation_mode",),
+    "live_control": ("live_stale_s", *[f"live_{c}_{k}" for c in LIVE_CHANNELS for k in ("enabled", "confirmed", "permit", "store_max", "collector_min", "collector_max")]),
     "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "temperature_strict_age", "startup_s"),
 }
 
@@ -24,7 +25,7 @@ GROUPS = {
 def schema(values=None, keys=None):
     values = values or {}
     fields = {}
-    for roles, domain in ((TEMPERATURE_ROLES, "sensor"), (BINARY_ROLES, "binary_sensor"),
+    for roles, domain in ((TEMPERATURE_ROLES, "sensor"), ((*BINARY_ROLES, *LIVE_PERMIT_ROLES), "binary_sensor"),
                           (ACTOR_ROLES, "switch"), (POWER_ROLES, "sensor")):
         for key in roles:
             if keys is not None and key not in keys:
@@ -32,6 +33,11 @@ def schema(values=None, keys=None):
             marker = vol.Optional(key, description={"suggested_value": values[key]}) if values.get(key) else vol.Optional(key)
             # Sensors lacking device_class (e.g. custom VBus sensors) remain selectable.
             fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
+    for key in LIVE_LIMIT_KEYS:
+        if keys is not None and key not in keys:
+            continue
+        marker = vol.Optional(key, description={"suggested_value": values[key]}) if values.get(key) is not None else vol.Optional(key)
+        fields[marker] = selector.NumberSelector(selector.NumberSelectorConfig(min=-60, max=300, step=0.1, mode="box"))
     for key, default in DEFAULTS.items():
         if keys is not None and key not in keys:
             continue
@@ -46,7 +52,9 @@ def schema(values=None, keys=None):
             fields[vol.Required(key, default=values.get(key, default))] = selector.BooleanSelector()
             continue
         low, high = (0, 3600) if key.endswith("_s") else (0, 120)
-        if key in ("stale_s", "power_stale_s"):
+        if key == "live_stale_s":
+            low, high = 15, 180
+        elif key in ("stale_s", "power_stale_s"):
             low, high = 30, 86400
         elif key.startswith("heat_pump_nominal_"):
             low, high = 1, 100000
@@ -101,7 +109,7 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_menu(step_id="init", menu_options=list(GROUPS))
 
     async def _group(self, name, user_input):
-        current = {**DEFAULTS, **dict(self.config_entry.options or self.config_entry.data)}
+        current = resolved_config(self.config_entry.options or self.config_entry.data)
         keys = GROUPS[name]
         errors = {}
         if user_input is not None:
@@ -134,6 +142,9 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_operation(self, user_input=None):
         return await self._group("operation", user_input)
+
+    async def async_step_live_control(self, user_input=None):
+        return await self._group("live_control", user_input)
 
     async def async_step_diagnostics(self, user_input=None):
         return await self._group("diagnostics", user_input)

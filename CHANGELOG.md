@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.2.3 — Simulation / Live
+
+- Betriebsmodus nur Simulation oder Live, kein virtueller Helfer und keine Testdauer. Alte Testkonfiguration fällt auf Simulation zurück.
+- Realer Solar-Schaltpfad für freigegebene Module mit lokaler unabhängiger Regelung, aktuellen Freigaben, fachlich bestätigten Grenzen, eigener Hysterese und Rückmeldungsüberwachung. Keine anderen Aktoren.
+- Live-Status und reale Schaltbefehle im Protokoll; Rückkehr zu Simulation beendet neue Befehle ohne pauschales Ausschalten. CT-Konfiguration unverändert.
+
 ## 0.2.2 — bidirektionale Netzmessung und Ausführungstest
 
 - Getrennte Netzsensoren oder ein signed CT-Sensor, wählbares und explizit bestätigtes Vorzeichen; Anzeige und native Netzmesssensoren.

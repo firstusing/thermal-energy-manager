@@ -1,4 +1,4 @@
-"""Thermal Energy Manager: simulation and isolated test."""
+"""Thermal Energy Manager: simulation and conditional live operation."""
 import logging
 from .const import DOMAIN
 
@@ -29,6 +29,9 @@ async def async_setup_entry(hass, entry):
 
 
 async def _reload(hass, entry):
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if coordinator:
+        coordinator.stopping = True
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -36,7 +39,7 @@ async def async_unload_entry(hass, entry):
     from .panel import async_remove_panel
     coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     if coordinator:
-        coordinator.execution.stop("Konfiguration wird neu geladen")
+        coordinator.stopping = True
     unloaded = await hass.config_entries.async_unload_platforms(entry, ["sensor"])
     if unloaded:
         coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)

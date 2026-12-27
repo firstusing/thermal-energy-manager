@@ -1,4 +1,4 @@
-"""Coordinator for advisory decisions and optional isolated helper test."""
+"""Coordinator for simulation and conditionally authorized normal solar live control."""
 from datetime import timedelta
 import logging
 import asyncio
@@ -8,11 +8,11 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, TEST_HELPER
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config
 from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
 from .grid import grid_power
-from .execution import ExecutionTest
+from .live import SolarLive
 from .readings import normalize_reading, AGE_UNCONFIRMED
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,14 +21,16 @@ _LOGGER = logging.getLogger(__name__)
 class ThermalCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry):
         super().__init__(hass, _LOGGER, name="Thermal Energy Manager", update_interval=timedelta(seconds=10), config_entry=entry)
-        self.config = {**DEFAULTS, **(dict(entry.options) if entry.options else dict(entry.data))}
+        self.entry = entry
+        self.config = resolved_config(entry.options or entry.data)
         self.started = monotonic()
         self.solar = {"house": Differential(), "garage": Differential()}
         self.release = StorageRelease()
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.journal", private=True)
         self.journal = Journal()
         self.journal_error = None
-        self.execution = ExecutionTest()
+        self.live = {c: SolarLive(c) for c in LIVE_CHANNELS}
+        self.stopping = False
 
     async def async_load_journal(self):
         try:
@@ -73,65 +75,64 @@ class ThermalCoordinator(DataUpdateCoordinator):
         value, reason = normalize_reading(state.state, detail["unit"], kind, age, max_age, key.startswith("collector"))
         return value, reason, detail
 
-    def helper_state(self):
-        state = self.hass.states.get(TEST_HELPER)
-        return state.state if state else None
+    def _live_allowed(self):
+        # Recheck persisted mode before each action; an options change stops the old coordinator.
+        return (not self.stopping and self.config["operation_mode"] == "live"
+                and resolved_config(self.entry.options or self.entry.data) == self.config)
 
-    def execution_snapshot(self):
-        return self.execution.snapshot(monotonic(), self.config, self.helper_state())
-
-    def start_execution_test(self, confirmed):
-        if not self.last_update_success:
-            raise ValueError("TEM-Momentaufnahme nicht aktuell bestätigt.")
-        self.execution.arm(monotonic(), self.config, self.helper_state(), confirmed)
-        self._save_test_event("Ausführungstest gestartet", "15 Minuten, ausschließlich virtueller Testhelfer.")
-
-    def stop_execution_test(self):
-        self.execution.stop("Test manuell beendet")
-        self._save_test_event("Ausführungstest beendet", "Es werden keine weiteren Testbefehle gesendet; Helfer bleibt im letzten Zustand.")
-
-    def _save_test_event(self, title, detail, level="info"):
-        if self.journal.observe("execution:session", (title, detail, monotonic()), title, detail, dt_util.utcnow(), level) and not self.journal_error:
-            self.store.async_delay_save(self._journal_data, 10)
-
-    async def _execute_test(self, decisions, initializing):
-        if self.execution.until > 0 and not self.last_update_success:
-            self.execution.stop("Vorherige Datenaktualisierung fehlgeschlagen; Test gestoppt")
-            return
-        service = self.execution.plan(monotonic(), self.config, decisions, initializing, self.helper_state())
-        if service not in ("turn_on", "turn_off"):
-            return
-        # The target and domain are literals. No configurable real actuator can be called.
-        # Recheck the session immediately before the awaited service.
-        if self.execution.until <= monotonic() or self.config["operation_mode"] != "execution_test":
-            return
-        try:
-            await asyncio.wait_for(self.hass.services.async_call(
-                "input_boolean", service, {"entity_id": TEST_HELPER}, blocking=True), timeout=5)
-        except Exception:
-            self.execution.stop("Testschaltbefehl fehlgeschlagen; Test gestoppt")
-            self._save_test_event("Testbefehl fehlgeschlagen", service, "warning")
-            _LOGGER.exception("TEM-Testhelfer konnte nicht geschaltet werden")
-            return
-        self.execution.last_command = "EIN" if service == "turn_on" else "AUS"
-        expected = "on" if service == "turn_on" else "off"
-        if self.helper_state() == expected:
-            self.execution.status = "Testbefehl durch HA-Helfer bestätigt"
-        else:
-            self.execution.stop("Testbefehl gesendet, Rückmeldung fehlt; Test gestoppt")
-        self._save_test_event("Virtueller Testbefehl", f"{TEST_HELPER}: {self.execution.last_command}. {self.execution.status}",
-                              "info" if self.helper_state() == expected else "warning")
+    async def _run_live(self, values, readings, initializing, utc):
+        statuses = {}
+        for c, controller in self.live.items():
+            actor = f"{c}_solar_pump"
+            p = f"live_{c}_"
+            permit, _, permit_detail = self.read(p+"permit", "binary", utc)
+            if not self._live_allowed():
+                controller.suspend()
+                status, target = "Simulation – keine Schaltung", None
+            elif self.journal_error or not self.last_update_success:
+                controller.fail("Gesperrt: Protokoll oder vorherige Datenaktualisierung fehlgeschlagen")
+                status, target = controller.fault, None
+            else:
+                status, target = controller.plan(self.config, monotonic(), initializing, values, readings, permit, permit_detail["age_s"])
+            entity = self.config.get(actor)
+            if type(target) is bool and self._live_allowed() and isinstance(entity, str) and entity.startswith("switch."):
+                service = "turn_on" if target else "turn_off"
+                # Check that the mapped actuator and local permission still have the same valid states.
+                current = self.hass.states.get(entity)
+                local = self.hass.states.get(self.config[p+"permit"])
+                if not current or current.state != ("on" if values[actor] else "off") or not local or local.state != "on":
+                    controller.suspend()
+                    status = "Gesperrt: Aktor/Freigabe seit Berechnung geändert"
+                else:
+                    try:
+                        await asyncio.wait_for(self.hass.services.async_call(
+                            "switch", service, {"entity_id": entity}, blocking=True), timeout=5)
+                        controller.sent(target, monotonic())
+                        status = "Schaltbefehl gesendet – warte auf HA-Schaltmeldung"
+                    except Exception:
+                        controller.fail("Gesperrt: Schaltbefehl fehlgeschlagen")
+                        status = controller.fault
+                        _LOGGER.exception("TEM Solar-Live-Schaltung fehlgeschlagen: %s", c)
+                    if self.journal.observe(f"live:command:{c}", (monotonic(), service),
+                            f"Live Solar {c}: {service}", f"{entity}: {status}", utc,
+                            "warning" if controller.fault else "info") and not self.journal_error:
+                        self.store.async_delay_save(self._journal_data, 10)
+            statuses[c] = {"status": status, "entity": entity, "enabled": self.config.get(p+"enabled", False),
+                           "last_command": controller.last_command, "permit": permit, "permit_age_s": permit_detail["age_s"],
+                           "fault": controller.fault is not None}
+        return {"mode": "live" if self._live_allowed() else "read_only", "modules": statuses}
 
     def _log(self, data, utc):
         changed = self.journal.prune(utc)
         def observe(key, fp, title, detail, level="info"):
             nonlocal changed
             changed |= self.journal.observe(key, fp, title, detail, utc, level)
-        test = data["execution"]
-        mode = "Initialisierung" if data["initializing"] else "Ausführungstest – virtueller Helfer" if test["armed"] else "Simulation – nur lesend"
-        observe("mode", (data["initializing"], test["armed"]), "Betriebsmodus", mode)
-        observe("execution:status", (test["configured"], test["armed"], test["status"]),
-                "Ausführungstest", test["status"])
+        live = data["live"]
+        mode = "Initialisierung" if data["initializing"] else "Live" if live["mode"] == "live" else "Simulation"
+        observe("mode", (data["initializing"], live["mode"]), "Betriebsmodus", mode)
+        for channel, result in live["modules"].items():
+            observe(f"live:status:{channel}", result["status"], f"Live Solar {channel}", result["status"],
+                    "warning" if result["fault"] else "info")
         observe("grid:status", (data["grid"]["mode"], data["grid"]["positive_direction"], data["grid"]["status"]),
                 "Netzleistungsmessung", data["grid"]["status"])
         for key in ("solar_house", "solar_garage", "garage_release"):
@@ -261,7 +262,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             grid = grid_power("separate", cfg["grid_positive_direction"], None, None, None)
             grid["status"] = "Doppelte Netzsensor-Zuordnung; Berechnung blockiert"
         surplus = grid["surplus_w"]
-        await self._execute_test(decisions, initializing)
+        live = await self._run_live(values, readings, initializing, utc)
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
               "thermal_w": values["heat_pump_thermal"], "inlet_c": values["heat_pump_inlet"],
@@ -277,7 +278,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             "solar_house_demand": demands["house"], "solar_garage_demand": demands["garage"],
             "garage_release": release, "garage_energy": energy, "grid_surplus": surplus, "decisions": decisions,
             "grid": grid, "grid_import_power": grid["import_w"], "grid_export_power": grid["export_w"],
-            "grid_net_power": grid["net_w"], "execution": self.execution_snapshot(),
+            "grid_net_power": grid["net_w"], "live": live,
             "warnings": warning, "invalid": invalid, "age_warnings": age_warnings,
             "heat_pump": hp, "updated_at": utc.isoformat(),
         }
