@@ -12,7 +12,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../custom_components/the
 const values={cellar_upper:57.4,cellar_lower:53.3,garage_upper:72.4,garage_middle:65.7,garage_lower:53,collector_house:0,collector_garage:-9.5,outdoor:2.1,wood_active:true,oil_enable:false,wood_pump:true,house_solar_pump:false,garage_solar_pump:false,garage_load_pump:false,garage_unload_pump:true,layer_pump:true,heating_pump_1:true,heating_pump_2:true,heating_pump_3:false,dhw_pump:null,grid_import:0,grid_export:null};
 const roles={temperature:["cellar_upper","cellar_lower","garage_upper","garage_middle","garage_lower","collector_house","collector_garage","outdoor"],actor:["wood_pump","oil_enable","heating_pump_1","dhw_pump"],power:["grid_import","grid_export"],binary:["wood_active"]};
 const labels={grid_import:"Netzbezug",grid_export:"Netzeinspeisung <script>alert(1)</script>"};
-const snapshot={data:{values,initializing:false,readings:Object.fromEntries(Object.keys(values).map(k=>[k,{entity:"sensor."+k,raw:String(values[k]),unit:roles.power.includes(k)?"W":null,reported_at:"2026-12-21T18:31:46Z",age_s:2}])),quality:{grid_export:"HA-Messwert veraltet"},solar_house_delta:-53.3,solar_garage_delta:-62.5,garage_energy:25.87,grid_surplus:null,invalid:["grid_export"],warnings:[],updated_at:"2026-12-21T18:31:46Z",decisions:{solar_house:{state:false,detail:"Keine Anforderung"},solar_garage:{state:false,detail:"Keine Anforderung"},garage_release:{state:false,detail:"Wartezeit läuft",reason:"load_timer",remaining_s:300}}},version:"0.2.3",roles,labels,settings:{garage_volume:861,energy_reference:45,load_delay_s:600},coordinator_ok:true,events:[{at:"2026-12-21T18:31:46Z",key:"solar_house",title:"Solar Haus",detail:"Keine Anforderung",level:"info"},{at:"2026-12-21T18:31:46Z",key:"quality:grid_export",title:"Netzwert",detail:"Ungültig",level:"warning"}],event_count:2};
+const snapshot={data:{values,initializing:false,readings:Object.fromEntries(Object.keys(values).map(k=>[k,{entity:"sensor."+k,raw:String(values[k]),unit:roles.power.includes(k)?"W":null,reported_at:"2026-12-21T18:31:46Z",age_s:2}])),quality:{grid_export:"HA-Messwert veraltet"},solar_house_delta:-53.3,solar_garage_delta:-62.5,garage_energy:25.87,grid_surplus:null,invalid:["grid_export"],warnings:[],updated_at:"2026-12-21T18:31:46Z",decisions:{solar_house:{state:false,detail:"Keine Anforderung"},solar_garage:{state:false,detail:"Keine Anforderung"},garage_release:{state:false,detail:"Wartezeit läuft",reason:"load_timer",remaining_s:300}}},version:"0.3.0",roles,labels,settings:{garage_volume:861,energy_reference:45,load_delay_s:600},coordinator_ok:true,events:[{at:"2026-12-21T18:31:46Z",key:"solar_house",title:"Solar Haus",detail:"Keine Anforderung",level:"info"},{at:"2026-12-21T18:31:46Z",key:"quality:grid_export",title:"Netzwert",detail:"Ungültig",level:"warning"}],event_count:2};
 (async()=>{
 const panel=new Panel();
 panel._hass={callWS:async req=>{assert.equal(req.type,"thermal_energy_manager/snapshot");return snapshot;}};
@@ -51,11 +51,14 @@ assert.match(panel.shadowRoot.innerHTML,/Integration öffnen/);
 snapshot.data.grid={mode:"signed",positive_direction:"import",import_w:0,export_w:1520,net_w:-1520,surplus_w:1520,signed_raw_w:-1520,status:"Netzleistung berechnet"};
 snapshot.data.grid_surplus=1520;snapshot.settings.grid_signed="sensor.ct";
 snapshot.data.live={mode:"live",modules:{house:{status:"Live – HA-Zustand entspricht Modell",entity:"switch.solar",permit:true,last_command:"EIN"},garage:{status:"Nicht für Live freigegeben"}}};
+snapshot.data.strategy={reserve_c:55,comfort_target:22,heat_demand:true,wood_pump_changes:4,decisions:{wood_pump:{state:null,detail:"Restwärme nicht bestimmbar"},layer_pump:{state:true,detail:"Schichtung"}}};
 panel.tab="overview";panel.render();
+assert.match(panel.shadowRoot.innerHTML,/Feststoffpumpen-Zustandswechsel/);
+assert.match(panel.shadowRoot.innerHTML,/Restwärme nicht bestimmbar/);
 assert.match(panel.shadowRoot.innerHTML,/Bidirektionaler CT-Sensor/);
 assert.match(panel.shadowRoot.innerHTML,/Positiv = Netzbezug/);
 assert.match(panel.shadowRoot.innerHTML,/1\.520 W/);
-assert.match(panel.shadowRoot.innerHTML,/Reale Schaltbefehle nur für freigegebene Solar-Module/);
+assert.match(panel.shadowRoot.innerHTML,/Reale Schaltbefehle nur für freigegebene Solar-, Speicher- und Heizkreispumpen/);
 assert.match(panel.shadowRoot.innerHTML,/switch.solar/);
 assert.doesNotMatch(panel.shadowRoot.innerHTML,/Virtueller Testhelfer/);
 snapshot.data.live.mode="read_only";panel.render();

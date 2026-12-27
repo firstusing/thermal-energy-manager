@@ -1,6 +1,6 @@
 # Sicherheit
 
-TEM 0.2.3 bietet Simulation und bedingten Live-Betrieb für normale Solarthermie. Keine automatische Schaltung anderer Anlagenaktoren. Live erfordert nachweislich unabhängige lokale Schutz- und Ausfallregelung, fachliche Bestätigung, aktuelle lokale Freigabe, gültige Temperaturgrenzen und klare Schaltzuständigkeit. Alle Bestätigungen sind zunächst deaktiviert, Betriebsgrenzen fehlen bewusst. Software allein ist keine unabhängige Sicherheitseinrichtung.
+TEM 0.3.0 bietet Simulation und bedingten Live-Betrieb für acht normale Pumpen (Solarthermie, Schichtung, Transfer, Heizkreise). Feststoffpumpe, Öl, Trinkwasserzirkulation und Wärmepumpe sind bewusst nicht im Schreibpfad. Live erfordert nachweislich unabhängige lokale Schutz- und Ausfallregelung, fachliche Bestätigung, aktuelle lokale Freigabe, gültige Temperaturgrenzen und klare Schaltzuständigkeit. Alle Bestätigungen sind zunächst deaktiviert, Betriebsgrenzen fehlen bewusst. Software allein ist keine unabhängige Sicherheitseinrichtung.
 
 Vor späterem produktivem Betrieb müssen insbesondere folgende Bedingungen fachlich überprüft werden:
 - Feststoffkessel: unabhängige reguläre Wärmeabfuhr auch bei HA-/Netzwerkausfall, Sicherheit bei Stromausfall, thermische Ablaufsicherung, Drucksicherung, Herstelleranforderungen an Rücklauftemperatur.
@@ -17,3 +17,5 @@ Das Panel und die Snapshot-Schnittstelle sind auf HA-Administratoren beschränkt
 Ältere HA-Temperaturmeldungen werden explizit als nicht aktuell bestätigt gekennzeichnet. Bei der optionalen strikten Prüfung werden solche Werte nicht in Modellrechnungen benutzt. Die Anzeige oder ein Modellzustand dürfen niemals als verifizierte Ist-Messung oder Aktorfreigabe verwendet werden.
 
 Die Software kann die Herkunft einer Reglerfreigabe und Wirksamkeit physischer Schutzmaßnahmen nicht verifizieren. Es darf keine synthetische Freigabe verwendet werden. Außerhalb zulässiger Betriebsbedingungen, bei unklaren Daten, fehlender lokaler Freigabe oder Wechsel auf Simulation werden keine neuen TEM-Schaltbefehle gesendet. Ein bereits begonnener Befehl kann noch abgeschlossen werden; die lokale Steuerung muss unabhängig sicheren Betrieb gewährleisten. TEM schaltet nicht pauschal aus, da auch dies eine Schutzfunktion beeinträchtigen könnte.
+
+Die von TEM vorgeschlagenen normalen Ladezielwerte 75/85 °C sind keine Herstellergrenzen. Eine 60-°C-Binärmeldung vom Feststoffkessel reicht nicht aus, um Restwärme oder einen sicheren Abschaltzeitpunkt festzustellen. TEM darf eine unabhängige Wärmeabfuhr nicht ersetzen oder sperren. Heizkreis-Bedarfsmeldungen sind kein Nachweis von Volumenstrom; Transfer-Temperaturtrends sind ebenfalls kein Durchflussnachweis.
