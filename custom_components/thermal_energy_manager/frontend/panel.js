@@ -1,4 +1,4 @@
-/* Thermal Energy Manager 0.2.3 — only reads the authenticated snapshot. */
+/* Thermal Energy Manager 0.3.0 — only reads the authenticated snapshot. */
 const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const number = (v, digits=1) => typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}) : "—";
 const reading = (v, unit="", digits=1) => typeof v === "number" && Number.isFinite(v) ? `${number(v,digits)}${unit ? " "+unit : ""}` : "—";
@@ -172,7 +172,15 @@ class TEMPanel extends HTMLElement {
   livePanel(){
     const x=this.snapshot.data.live||{mode:"read_only",modules:{}};
     const states=x.modules||{};
-    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Betriebsmodus</h2><div class="caption">${x.mode==="live"?"Reale Schaltbefehle nur für freigegebene Solar-Module.":"Keine TEM-Schaltbefehle."}</div></div><span class="tag ${x.mode==="live"?"warn":""}">${x.mode==="live"?"Live":"Simulation"}</span></div><div class="panel-body"><div class="config-grid">${["house","garage"].map(c=>{const m=states[c]||{};return `<div><div class="config-row"><strong>Solarthermie ${c==="house"?"Haus":"Garage"}</strong><span class="tag ${m.fault?"warn":""}">${esc(m.status||"Simulation")}</span></div><div class="config-row"><span>Lokale Reglerfreigabe</span><strong>${esc(state(m.permit))}</strong></div><div class="config-row"><span>Letzter TEM-Befehl</span><strong>${esc(m.last_command||"—")}</strong></div><div class="entity">${esc(m.entity||"Nicht zugeordnet")}</div></div>`;}).join("")}</div><div class="caption" style="margin-top:12px">Garagebeladung, Feststoff, Öl, Heizkreise, Warmwasser und WP sind weiterhin Modell/Monitoring. Wechsel zu Simulation beendet weitere TEM-Befehle, übergibt aber nicht automatisch die Regelung an alte Automationen.</div><a class="btn" style="margin-top:10px;display:inline-flex" href="/config/integrations/integration/thermal_energy_manager">Betriebsmodus ändern</a></div></section>`;
+    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Betriebsmodus</h2><div class="caption">${x.mode==="live"?"Reale Schaltbefehle nur für freigegebene Solar-, Speicher- und Heizkreispumpen.":"Keine TEM-Schaltbefehle."}</div></div><span class="tag ${x.mode==="live"?"warn":""}">${x.mode==="live"?"Live":"Simulation"}</span></div><div class="panel-body"><div class="config-grid">${Object.keys(states).map(c=>{const m=states[c]||{};return `<div><div class="config-row"><strong>${esc(m.label||(c==="house"?"Solarthermie Haus":c==="garage"?"Solarthermie Garage":this.label(c)))}</strong><span class="tag ${m.fault?"warn":""}">${esc(m.status||"Simulation")}</span></div><div class="config-row"><span>Lokale Reglerfreigabe</span><strong>${esc(state(m.permit))}</strong></div><div class="config-row"><span>Letzter TEM-Befehl</span><strong>${esc(m.last_command||"—")}</strong></div><div class="entity">${esc(m.entity||"Nicht zugeordnet")}</div></div>`;}).join("")}</div><div class="caption" style="margin-top:12px">Feststoff, Öl, Warmwasser und WP sind weiterhin Modell/Monitoring. Wechsel zu Simulation beendet weitere TEM-Befehle, übergibt aber nicht automatisch die Regelung an alte Automationen.</div><a class="btn" style="margin-top:10px;display:inline-flex" href="/config/integrations/integration/thermal_energy_manager">Betriebsmodus ändern</a></div></section>`;
+  }
+  strategyPanel(){
+    const s=this.snapshot.data.strategy||{}, decisions=s.decisions||{};
+    const names={wood_pump:"Feststoffpumpe",oil_enable:"Ölheizung",layer_pump:"Schichtpumpe",garage_load_pump:"Keller → Garage",garage_unload_pump:"Garage → Keller",heating_pump_1:"Heizkreis 1",heating_pump_2:"Heizkreis 2",heating_pump_3:"Heizkreis 3",dhw_pump:"Warmwasserzirkulation",heat_pump_enable:"Wärmepumpe"};
+    return `<section class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>Regelungsmodelle</h2><div class="caption">Modellanforderungen, nicht tatsächliche Aktorzustände.</div></div></div><div class="panel-body"><div class="config-grid">
+    <div><div class="config-row"><span>Dynamische Kellerreserve</span><strong>${esc(reading(s.reserve_c,"°C"))}</strong></div><div class="config-row"><span>Komfortreferenz</span><strong>${esc(reading(s.comfort_target,"°C"))}</strong></div></div>
+    <div><div class="config-row"><span>Heizbedarf gesamt</span><strong>${esc(state(s.heat_demand))}</strong></div><div class="config-row"><span>Feststoffpumpen-Zustandswechsel</span><strong>${esc(s.wood_pump_changes??"—")}</strong></div></div>
+    </div><div class="config-grid" style="margin-top:12px">${Object.entries(decisions).map(([k,m])=>`<div class="notice"><div style="width:100%"><div class="config-row"><strong>${esc(names[k]||k)}</strong><span class="tag ${m.state===true?"good":m.state==null?"warn":""}">${m.age_unconfirmed?"Aktualität offen":m.state===true?"Anforderung":m.state===false?"Keine Anforderung":"Unbekannt"}</span></div><div class="detail">${esc(m.detail)}</div></div></div>`).join("")}</div>${(s.transfer_monitor||[]).map(t=>`<div class="config-row"><span>${esc(names[t.actor]||t.actor)} · Zieltemperaturtrend</span><strong>${esc(reading(t.destination_change_k,"K"))}</strong></div>`).join("")}</div></section>`;
   }
   eventList(events){
     if(!events.length)return '<div class="empty">Keine passenden Ereignisse vorhanden.</div>';
@@ -193,6 +201,7 @@ class TEMPanel extends HTMLElement {
     <div class="side"><section class="panel"><div class="panel-head"><h2>Modellentscheidungen</h2></div><div class="panel-body">${this.decision("solar_house","Solar Haus","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_house_delta,"K"))}</div>${this.decision("solar_garage","Solar Garage","sun")}<div class="caption" style="margin-top:-5px;margin-bottom:9px">ΔT: ${esc(reading(d.solar_garage_delta,"K"))}</div>${this.decision("garage_release","Garagebeladung","tank")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Messwertdiagnose</h2><button class="btn" data-action="tab" data-value="diagnostics">Details</button></div><div class="panel-body">${this.warningPanel()}</div></section></div></div>
     ${this.gridPanel()}
+    ${this.strategyPanel()}
     ${this.livePanel()}
     ${this.heatPump()}
     <div class="bottom"><section class="panel"><div class="panel-head"><h2>Pumpen und Aktoren</h2><span class="caption">Gemeldete Zustände</span></div><div class="panel-body pumps">${mapped.map(k=>`<div class="pump-row"><div class="labelgroup">${icon(k==="oil_enable"?"heat":"pump")}<span>${esc(this.label(k))}</span></div>${this.tag(this.val(k))}</div>`).join("")}</div></section>
@@ -200,7 +209,7 @@ class TEMPanel extends HTMLElement {
   }
   log(){
     const all=this.snapshot.events||[];
-    const events=all.filter(e=>this.filter==="all"||(this.filter==="warnings"&&e.level==="warning")||(this.filter==="switch"&&(e.key.startsWith("switch:")||e.key.startsWith("live:")))||(this.filter==="model"&&["solar_house","solar_garage","garage_release","mode"].includes(e.key)));
+    const events=all.filter(e=>this.filter==="all"||(this.filter==="warnings"&&e.level==="warning")||(this.filter==="switch"&&(e.key.startsWith("switch:")||e.key.startsWith("live:")))||(this.filter==="model"&&(["solar_house","solar_garage","garage_release","mode"].includes(e.key)||e.key.startsWith("strategy:"))));
     return `<section class="panel"><div class="panel-head"><div><h2>Entscheidungsprotokoll</h2><div class="caption">${esc(this.snapshot.event_count)} lokale Einträge · maximal 90 Tage / 10.000 Ereignisse · letzte 200 angezeigt</div></div></div><div class="panel-body"><div class="filters">${[["all","Alle"],["model","Modell"],["warnings","Warnungen"],["switch","Schaltmeldungen"]].map(([k,l])=>`<button class="btn ${this.filter===k?"selected":""}" data-action="filter" data-value="${k}">${l}</button>`).join("")}</div>${this.eventList(events)}</div></section>`;
   }
   diagnostics(){
@@ -217,11 +226,13 @@ class TEMPanel extends HTMLElement {
   config(){
     const cfg=this.snapshot.settings;
     const groups=[
-      ["Speicher",["load_min","load_pause","load_delay_s","garage_volume","energy_reference"]],
-      ["Solar Haus",["solar_house_on","solar_house_off","solar_house_start_s","solar_house_stop_s"]],
-      ["Solar Garage",["solar_garage_on","solar_garage_off","solar_garage_start_s","solar_garage_stop_s"]],
+      ["Speicher",["load_min","load_pause","load_delay_s","garage_volume","energy_reference","transfer_on","transfer_off","transfer_delay_s","layer_on","layer_off","layer_delay_s","dynamic_reserve_enabled"]],
+      ["Solar Haus",["solar_house_on","solar_house_off","solar_house_start_s","solar_house_stop_s","solar_house_normal_max"]],
+      ["Solar Garage",["solar_garage_on","solar_garage_off","solar_garage_start_s","solar_garage_stop_s","solar_garage_normal_max"]],
       ["Wärmepumpe",["heat_pump_enabled","heat_pump_nominal_electric","heat_pump_nominal_thermal"]],
       ["Netzstrom",["grid_meter_mode","grid_positive_direction","grid_signed","grid_import","grid_export"]],
+      ["Wärmeerzeuger",["oil_day_start_h","oil_day_end_h","oil_hysteresis","wood_cycle_window_s","heating_storage_target"]],
+      ["Raumkomfort",["comfort_day","comfort_night"]],
       ["Betriebsmodus",["operation_mode"]],
       ["Diagnose",["cellar_warning","garage_warning","stale_s","temperature_strict_age","power_stale_s","startup_s"]]
     ];
@@ -235,10 +246,10 @@ class TEMPanel extends HTMLElement {
     const nav=[["overview","Übersicht","grid"],["log","Entscheidungen","list"],["diagnostics","Diagnose","shield"],["config","Konfiguration","setting"]];
     const body=!this.snapshot?'<div class="panel loading">Warte auf TEM-Messwerte …</div>':this.tab==="log"?this.log():this.tab==="diagnostics"?this.diagnostics():this.tab==="config"?this.config():this.overview();
     this.shadowRoot.innerHTML=`<style>${CSS}</style><main class="shell">
-      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.2.3")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
+      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.3.0")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
       ${bad?`<div class="global-error"><strong>Aktuelle Daten nicht bestätigt.</strong> ${esc(this.error||"Letzte Koordinator-Aktualisierung fehlgeschlagen.")} ${d?"Die letzte Momentaufnahme wird noch angezeigt.":""}</div>`:""}
       <nav class="tabs" aria-label="TEM Bereiche" role="tablist">${nav.map(([key,label,ic])=>`<button class="nav" role="tab" aria-selected="${this.tab===key}" data-action="tab" data-value="${key}">${icon(ic)}${label}</button>`).join("")}</nav>
-      ${body}<div class="foot">Live nur für fachlich freigegebene Solar-Module · Keine Sicherheitsfreigabe durch TEM</div>
+      ${body}<div class="foot">Live nur für fachlich freigegebene normale Pumpen · Keine Sicherheitsfreigabe durch TEM</div>
     </main>`;
     const menu=this.shadowRoot.querySelector("ha-menu-button");if(menu){menu.hass=this._hass;menu.narrow=this._narrow;}
   }

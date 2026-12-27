@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.0 – Betriebsstrategie und erweiterte Live-Pumpenmodule
+
+- Simulation/Live ohne Testhelfer; reale Schaltanforderungen zusätzlich für Schichtung, Speichertransfer und drei Heizkreise unter separaten unabhängigen lokalen Freigaben.
+- Normale Solar-Ladezielwerte 75/85 °C als einstellbare Vorschläge; getrennt von weiterhin unbestätigten Herstellergrenzen. Bestehende 3/2 K, 60/60 s und 55/52 °C, 10 min werden beibehalten.
+- Raum-/Heizbedarf über lokale Binärsignale oder mehrere Thermostate; Wärmebedarf, dynamische Reserve, Transfertrend, Öl-/WP-Bedarfsmodelle, Zirkulationsbedarf und Feststoffpumpenwechsel im Panel.
+- Kein Schreibpfad zu Feststoffpumpe, Öl, Trinkwasserzirkulation oder Wärmepumpe. Keine Trinkwasserhygiene- oder unabhängige Schutzregelung.
+- Zusätzliche lokale Modell- und Freigabeprüfungen. Keine verifizierte reale Anlageninbetriebnahme.
+
 ## 0.2.3 — Simulation / Live
 
 - Betriebsmodus nur Simulation oder Live, kein virtueller Helfer und keine Testdauer. Alte Testkonfiguration fällt auf Simulation zurück.

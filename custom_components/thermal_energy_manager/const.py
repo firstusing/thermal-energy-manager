@@ -30,7 +30,7 @@ DEFAULTS = {
     "live_garage_enabled": False, "live_garage_confirmed": False,
 }
 
-VERSION = "0.2.3"
+VERSION = "0.3.0"
 PANEL_PATH = "thermal-energy-manager"
 ROLE_LABELS = {'cellar_upper': 'Keller oben', 'cellar_lower': 'Keller unten', 'garage_upper': 'Garage oben', 'garage_middle': 'Garage Mitte', 'garage_lower': 'Garage unten', 'collector_house': 'Kollektor Haus', 'collector_garage': 'Kollektor Garage', 'outdoor': 'Außentemperatur', 'wood_active': 'Feststoff aktiv', 'oil_enable': 'Ölbrenner-Freigabe', 'wood_pump': 'Feststoffpumpe', 'house_solar_pump': 'Solarpumpe Haus', 'garage_solar_pump': 'Solarpumpe Garage', 'garage_load_pump': 'Transferpumpe zur Garage', 'garage_unload_pump': 'Transferpumpe von Garage', 'layer_pump': 'Schichtpumpe', 'heating_pump_1': 'Heizkreis 1', 'heating_pump_2': 'Heizkreis 2', 'heating_pump_3': 'Heizkreis 3', 'dhw_pump': 'Warmwasser-Zirkulation', 'grid_import': 'Netzbezug', 'grid_export': 'Netzeinspeisung', 'solar_house_on': 'Haus Ein-Differenz (K)', 'solar_house_off': 'Haus Aus-Differenz (K)', 'solar_house_start_s': 'Haus Ein-Verzögerung (s)', 'solar_house_stop_s': 'Haus Aus-Verzögerung (s)', 'solar_garage_on': 'Garage Ein-Differenz (K)', 'solar_garage_off': 'Garage Aus-Differenz (K)', 'solar_garage_start_s': 'Garage Ein-Verzögerung (s)', 'solar_garage_stop_s': 'Garage Aus-Verzögerung (s)', 'load_min': 'Keller Beladefreigabe (°C)', 'load_pause': 'Keller Beladepause (°C)', 'load_delay_s': 'Beladeverzögerung (s)', 'cellar_warning': 'Keller Warnschwelle (°C)', 'garage_warning': 'Garage Warnschwelle (°C)', 'stale_s': 'Maximales Alter HA-Messwert (s)', 'startup_s': 'Initialisierungszeit (s)', 'garage_volume': 'Garage Volumen (l, Annahme)', 'energy_reference': 'Wärmereserve Referenz (°C)', 'power_stale_s': 'Maximales Alter Netzleistung (s)'}
 
@@ -81,3 +81,48 @@ def resolved_config(saved):
         cfg["operation_mode"] = "read_only"
     cfg.pop("execution_model", None)
     return cfg
+
+# Normal operating targets and comfort settings, not equipment safety limits.
+DEFAULTS.update({
+    "solar_house_normal_max": 75.0, "solar_garage_normal_max": 85.0,
+    "transfer_on": 3.0, "transfer_off": 2.0, "transfer_delay_s": 60,
+    "layer_on": 3.0, "layer_off": 2.0, "layer_delay_s": 60,
+    "comfort_day": 22.0, "comfort_night": 20.0,
+    "oil_day_start_h": 5, "oil_day_end_h": 22,
+    "oil_hysteresis": 3.0, "wood_cycle_window_s": 600,
+    "transfer_monitor_delay_s": 600, "dynamic_reserve_enabled": True,
+})
+DEMAND_ROLES = ("heating_demand_1", "heating_demand_2", "heating_demand_3", "dhw_demand", "dhw_circulation_demand")
+CLIMATE_ROLES = ("climates_1", "climates_2", "climates_3")
+TARGET_ROLES = ("heating_storage_target",)
+ROLE_LABELS.update({
+    "solar_house_normal_max": "Solar Haus: normale Ladezielgrenze (°C, keine Sicherheitsgrenze)",
+    "solar_garage_normal_max": "Solar Garage: normale Ladezielgrenze (°C, keine Sicherheitsgrenze)",
+    "transfer_on": "Speichertransfer Ein-Differenz (K)", "transfer_off": "Speichertransfer Aus-Differenz (K)",
+    "transfer_delay_s": "Speichertransfer Differenzverzögerung (s)",
+    "layer_on": "Schichtung Ein-Differenz (K)", "layer_off": "Schichtung Aus-Differenz (K)",
+    "layer_delay_s": "Schichtpumpe Differenzverzögerung (s)",
+    "comfort_day": "Komfort Tag (°C, Referenz)", "comfort_night": "Komfort Nacht (°C, Referenz)",
+    "oil_day_start_h": "Öl – normales Heizzeitfenster Beginn (Stunde)",
+    "oil_day_end_h": "Öl – normales Heizzeitfenster Ende (Stunde)",
+    "oil_hysteresis": "Heizwasser-Sollwert Hysterese (K, Modell)",
+    "wood_cycle_window_s": "Feststoff: Beobachtungsfenster Pumpentakten (s)",
+    "transfer_monitor_delay_s": "Transfer: Beobachtungszeit Temperaturtrend (s)",
+    "dynamic_reserve_enabled": "Dynamische Heizwasserreserve im Modell",
+    "heating_storage_target": "Heizwasser-Solltemperatur (vorhandener HA-Helfer)",
+    "dhw_demand": "Warmwasserbedarf (echtes Bedarfssignal)",
+    "dhw_circulation_demand": "Zirkulationsbedarf (echtes Bedarfssignal)",
+})
+for i in range(1,4):
+    ROLE_LABELS[f"heating_demand_{i}"] = f"Heizkreis {i}: lokales Heizbedarfssignal (optional)"
+    ROLE_LABELS[f"climates_{i}"] = f"Heizkreis {i}: zugeordnete Raumthermostate"
+# Only normal, explicitly confirmed circulation modules may execute. Wood/boiler/DHW/HP remain separate.
+NORMAL_LIVE_ACTORS = ("layer_pump","garage_load_pump","garage_unload_pump","heating_pump_1","heating_pump_2","heating_pump_3")
+NORMAL_LIVE_PERMITS = tuple(f"live_{a}_permit" for a in NORMAL_LIVE_ACTORS)
+for a in NORMAL_LIVE_ACTORS:
+    DEFAULTS.update({f"live_{a}_enabled":False, f"live_{a}_confirmed":False})
+    ROLE_LABELS.update({
+        f"live_{a}_enabled": f"{ROLE_LABELS[a]}: Live erlauben",
+        f"live_{a}_confirmed": f"{ROLE_LABELS[a]}: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
+        f"live_{a}_permit": f"{ROLE_LABELS[a]}: echte lokale Reglerfreigabe",
+    })

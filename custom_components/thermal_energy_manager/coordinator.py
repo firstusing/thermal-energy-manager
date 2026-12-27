@@ -8,11 +8,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS
 from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
 from .grid import grid_power
-from .live import SolarLive
+from .live import SolarLive, CirculationLive, SOLAR_ROLES
+from .strategy import PlantStrategy, aggregate_demand, LABELS
 from .readings import normalize_reading, AGE_UNCONFIRMED
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +31,8 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.journal = Journal()
         self.journal_error = None
         self.live = {c: SolarLive(c) for c in LIVE_CHANNELS}
+        self.normal_live = {a:CirculationLive(a) for a in NORMAL_LIVE_ACTORS}
+        self.strategy = PlantStrategy()
         self.stopping = False
 
     async def async_load_journal(self):
@@ -72,7 +75,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         detail.update(raw=state.state, unit=state.attributes.get("unit_of_measurement"),
                       reported_at=reported.isoformat(), age_s=round(age))
         max_age = self.config["power_stale_s" if kind in ("power", "signed_power") else "stale_s"]
-        value, reason = normalize_reading(state.state, detail["unit"], kind, age, max_age, key.startswith("collector"))
+        value, reason = normalize_reading(state.state, detail["unit"], kind, 0 if key in TARGET_ROLES else age, max_age, key.startswith("collector"))
         return value, reason, detail
 
     def _live_allowed(self):
@@ -80,10 +83,35 @@ class ThermalCoordinator(DataUpdateCoordinator):
         return (not self.stopping and self.config["operation_mode"] == "live"
                 and resolved_config(self.entry.options or self.entry.data) == self.config)
 
-    async def _run_live(self, values, readings, initializing, utc):
+    def _room_demand(self, i, values, readings, utc):
+        k=f"heating_demand_{i}"
+        max_age=self.config["live_stale_s"]
+        if self.config.get(k):
+            age=readings[k]["age_s"]
+            return values[k], bool(values[k] is not None and age is not None and age<=max_age)
+        entities=self.config.get(f"climates_{i}") or []
+        if not isinstance(entities,list):
+            return None,False
+        demands=[]
+        all_fresh=bool(entities)
+        for entity in entities:
+            if not isinstance(entity,str) or not entity.startswith("climate."):
+                demands.append(None);all_fresh=False;continue
+            state=self.hass.states.get(entity)
+            if not state or state.state in ("unknown","unavailable"):
+                demands.append(None);all_fresh=False;continue
+            action=state.attributes.get("hvac_action")
+            demand=True if action=="heating" else False if action in ("idle","off","cooling","fan","dry") or state.state=="off" else None
+            demands.append(demand)
+            reported=getattr(state,"last_reported",None) or state.last_updated
+            all_fresh=all_fresh and demand is not None and (utc-reported).total_seconds()<=max_age
+        return aggregate_demand(demands),all_fresh
+
+    async def _run_live(self, values, readings, initializing, utc, strategy, room_fresh):
         statuses = {}
-        for c, controller in self.live.items():
-            actor = f"{c}_solar_pump"
+        for c, controller in {**self.live, **self.normal_live}.items():
+            solar=c in LIVE_CHANNELS
+            actor = f"{c}_solar_pump" if solar else c
             p = f"live_{c}_"
             permit, _, permit_detail = self.read(p+"permit", "binary", utc)
             if not self._live_allowed():
@@ -92,17 +120,28 @@ class ThermalCoordinator(DataUpdateCoordinator):
             elif self.journal_error or not self.last_update_success:
                 controller.fail("Gesperrt: Protokoll oder vorherige Datenaktualisierung fehlgeschlagen")
                 status, target = controller.fault, None
-            else:
+            elif solar:
                 status, target = controller.plan(self.config, monotonic(), initializing, values, readings, permit, permit_detail["age_s"])
+            else:
+                status, target = controller.plan(self.config,monotonic(),initializing,values,readings,permit,permit_detail["age_s"],
+                                                strategy["decisions"].get(c,{}),room_fresh)
             entity = self.config.get(actor)
             if type(target) is bool and self._live_allowed() and isinstance(entity, str) and entity.startswith("switch."):
                 service = "turn_on" if target else "turn_off"
-                # Check that the mapped actuator and local permission still have the same valid states.
                 current = self.hass.states.get(entity)
                 local = self.hass.states.get(self.config[p+"permit"])
-                if not current or current.state != ("on" if values[actor] else "off") or not local or local.state != "on":
+                elapsed=max(0,(dt_util.utcnow()-utc).total_seconds())
+                required=SOLAR_ROLES[c] if solar else ("cellar_upper","cellar_lower","garage_upper","garage_middle","garage_lower") if c.startswith("garage_") else ("cellar_upper","cellar_lower")
+                fresh=permit_detail["age_s"] is not None and permit_detail["age_s"]+elapsed<=self.config["live_stale_s"] and all(
+                    readings[k]["age_s"] is not None and readings[k]["age_s"]+elapsed<=self.config["live_stale_s"] for k in required)
+                other_ok=True
+                if target and c.startswith("garage_") and not solar:
+                    other="garage_unload_pump" if c=="garage_load_pump" else "garage_load_pump"
+                    other_state=self.hass.states.get(self.config.get(other,""))
+                    other_ok=bool(other_state and other_state.state=="off")
+                if not current or current.state != ("on" if values[actor] else "off") or not local or local.state != "on" or not fresh or not other_ok:
                     controller.suspend()
-                    status = "Gesperrt: Aktor/Freigabe seit Berechnung geändert"
+                    status = "Gesperrt: Aktor/Freigabe/Quelle seit Berechnung nicht bestätigt"
                 else:
                     try:
                         await asyncio.wait_for(self.hass.services.async_call(
@@ -112,14 +151,14 @@ class ThermalCoordinator(DataUpdateCoordinator):
                     except Exception:
                         controller.fail("Gesperrt: Schaltbefehl fehlgeschlagen")
                         status = controller.fault
-                        _LOGGER.exception("TEM Solar-Live-Schaltung fehlgeschlagen: %s", c)
+                        _LOGGER.exception("TEM Live-Schaltung fehlgeschlagen: %s", c)
                     if self.journal.observe(f"live:command:{c}", (monotonic(), service),
-                            f"Live Solar {c}: {service}", f"{entity}: {status}", utc,
+                            f"Live {ROLE_LABELS[actor]}: {service}", f"{entity}: {status}", utc,
                             "warning" if controller.fault else "info") and not self.journal_error:
                         self.store.async_delay_save(self._journal_data, 10)
             statuses[c] = {"status": status, "entity": entity, "enabled": self.config.get(p+"enabled", False),
                            "last_command": controller.last_command, "permit": permit, "permit_age_s": permit_detail["age_s"],
-                           "fault": controller.fault is not None}
+                           "fault": controller.fault is not None, "label":ROLE_LABELS[actor]}
         return {"mode": "live" if self._live_allowed() else "read_only", "modules": statuses}
 
     def _log(self, data, utc):
@@ -131,7 +170,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         mode = "Initialisierung" if data["initializing"] else "Live" if live["mode"] == "live" else "Simulation"
         observe("mode", (data["initializing"], live["mode"]), "Betriebsmodus", mode)
         for channel, result in live["modules"].items():
-            observe(f"live:status:{channel}", result["status"], f"Live Solar {channel}", result["status"],
+            observe(f"live:status:{channel}", result["status"], f"Live {result.get('label',channel)}", result["status"],
                     "warning" if result["fault"] else "info")
         observe("grid:status", (data["grid"]["mode"], data["grid"]["positive_direction"], data["grid"]["status"]),
                 "Netzleistungsmessung", data["grid"]["status"])
@@ -142,6 +181,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
                      "garage_release": "Garagebeladung"}[key]
             observe(key, (status["state"], status["reason"], status.get("age_unconfirmed")), f"{label} – Modellentscheidung",
                     status["detail"], "info")
+        for key,status in data["strategy"]["decisions"].items():
+            observe(f"strategy:{key}", (status["state"],status["reason"],status["detail"]),
+                    f"{LABELS[key]} – Modell", status["detail"])
         for role, quality in data["quality"].items():
             if not data["readings"][role]["entity"]:
                 continue
@@ -178,7 +220,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         now = monotonic()
         utc = dt_util.utcnow()
         values, quality, readings = {}, {}, {}
-        for roles, kind in ((TEMPERATURE_ROLES, "temperature"), (BINARY_ROLES, "binary"),
+        for roles, kind in (((*TEMPERATURE_ROLES, *TARGET_ROLES), "temperature"), ((*BINARY_ROLES, *DEMAND_ROLES), "binary"),
                             (ACTOR_ROLES, "switch"), (POWER_ROLES, "power")):
             for role in roles:
                 values[role], quality[role], readings[role] = self.read(role, "signed_power" if role == "grid_signed" else kind, utc)
@@ -198,7 +240,11 @@ class ThermalCoordinator(DataUpdateCoordinator):
             model = self.solar[channel]
             prefix = f"solar_{channel}"
             on, off, start, stop = (cfg[prefix+s] for s in ("_on","_off","_start_s","_stop_s"))
-            value = model.update(None if initializing else delta, now, on, off, start, stop)
+            storage_roles=("cellar_upper","cellar_lower") if channel=="house" else ("garage_upper","garage_middle","garage_lower")
+            zone_values=[model_values[k] for k in storage_roles]
+            capped=any(v is not None and v>=cfg[f"solar_{channel}_normal_max"] for v in zone_values)
+            model_delta=min(delta,off) if capped and delta is not None else delta
+            value = model.update(None if initializing else model_delta, now, on, off, start, stop)
             demands[channel] = value
             remaining = None
             if initializing:
@@ -213,7 +259,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
                 reason, detail = "demand", "Solar-Differenzmodell fordert Wärmeübertragung an."
             else:
                 reason, detail = "no_demand", "Keine normale Solar-Modellanforderung."
-            older = any(k in age_warnings for k in (f"collector_{channel}", destination))
+            if capped and not initializing:
+                detail += " Normale Ladezielgrenze erreicht (kein Sicherheitslimit)."
+            older = any(k in age_warnings for k in (f"collector_{channel}", *storage_roles))
             if older:
                 detail += (" Strikte Altersprüfung: kein Modellwert." if cfg["temperature_strict_age"]
                            else " Ältere HA-Temperaturmeldung; nur unverifizierte Simulation.")
@@ -262,7 +310,17 @@ class ThermalCoordinator(DataUpdateCoordinator):
             grid = grid_power("separate", cfg["grid_positive_direction"], None, None, None)
             grid["status"] = "Doppelte Netzsensor-Zuordnung; Berechnung blockiert"
         surplus = grid["surplus_w"]
-        live = await self._run_live(values, readings, initializing, utc)
+        rooms=[self._room_demand(i,values,readings,utc) for i in range(1,4)]
+        room_fresh={i:r[1] for i,r in enumerate(rooms,1)}
+        local=dt_util.as_local(utc) if hasattr(dt_util,"as_local") else utc
+        strategy=self.strategy.evaluate(cfg,now,local.hour,model_values,age_warnings,release,grid,[r[0] for r in rooms],initializing)
+        for i, fresh in room_fresh.items():
+            if not fresh and rooms[i-1][0] is not None:
+                strategy["decisions"][f"heating_pump_{i}"]["age_unconfirmed"]=True
+        if not all(room_fresh.values()):
+            for k in ("garage_load_pump","garage_unload_pump","oil_enable","heat_pump_enable"):
+                strategy["decisions"][k]["age_unconfirmed"]=True
+        live = await self._run_live(values, readings, initializing, utc, strategy, room_fresh)
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
               "thermal_w": values["heat_pump_thermal"], "inlet_c": values["heat_pump_inlet"],
@@ -278,7 +336,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             "solar_house_demand": demands["house"], "solar_garage_demand": demands["garage"],
             "garage_release": release, "garage_energy": energy, "grid_surplus": surplus, "decisions": decisions,
             "grid": grid, "grid_import_power": grid["import_w"], "grid_export_power": grid["export_w"],
-            "grid_net_power": grid["net_w"], "live": live,
+            "grid_net_power": grid["net_w"], "live": live, "strategy": strategy,
             "warnings": warning, "invalid": invalid, "age_warnings": age_warnings,
             "heat_pump": hp, "updated_at": utc.isoformat(),
         }
