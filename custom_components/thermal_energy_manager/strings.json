@@ -60,7 +60,19 @@
           "grid_signed": "Bidirektionaler CT-Netzsensor",
           "grid_positive_direction": "Vorzeichenrichtung CT",
           "operation_mode": "Betriebsmodus",
-          "execution_model": "Modell für Ausführungstest"
+          "live_stale_s": "Live: maximales HA-Meldealter (s)",
+          "live_house_enabled": "Solar Haus: Schalten erlauben",
+          "live_house_confirmed": "Solar Haus: lokale Schutzfunktionen und alleinige Schaltzuständigkeit fachlich bestätigt",
+          "live_house_permit": "Solar Haus: echte lokale Reglerfreigabe",
+          "live_house_store_max": "Solar Haus: bestätigte Speicher-Obergrenze (°C)",
+          "live_house_collector_min": "Solar Haus: bestätigte Kollektor-Untergrenze (°C)",
+          "live_house_collector_max": "Solar Haus: bestätigte Kollektor-Obergrenze (°C)",
+          "live_garage_enabled": "Solar Garage: Schalten erlauben",
+          "live_garage_confirmed": "Solar Garage: lokale Schutzfunktionen und alleinige Schaltzuständigkeit fachlich bestätigt",
+          "live_garage_permit": "Solar Garage: echte lokale Reglerfreigabe",
+          "live_garage_store_max": "Solar Garage: bestätigte Speicher-Obergrenze (°C)",
+          "live_garage_collector_min": "Solar Garage: bestätigte Kollektor-Untergrenze (°C)",
+          "live_garage_collector_max": "Solar Garage: bestätigte Kollektor-Obergrenze (°C)"
         }
       }
     },
@@ -86,7 +98,8 @@
           "energy": "Netzstrom und PV",
           "diagnostics": "Messwertdiagnose",
           "heat_pump": "Wärmepumpe",
-          "operation": "Betriebsmodus und Ausführungstest"
+          "operation": "Betriebsmodus",
+          "live_control": "Live-Freigaben Solarthermie"
         }
       },
       "storage": {
@@ -185,11 +198,29 @@
         }
       },
       "operation": {
-        "title": "Betriebsmodus und Ausführungstest",
-        "description": "Nur lesend ist Standard. Ausführungstest schreibt nach ausdrücklichem Start im Panel maximal 15 Minuten ausschließlich auf input_boolean.tem_ausfuehrungstest. Dieser Helfer darf keine Anlage steuern. Reale Geräte bleiben gesperrt.",
+        "title": "Betriebsmodus",
+        "description": "Simulation liest und berechnet; Live schaltet die ausdrücklich freigegebenen Solarthermie-Module bei gültigen Freigaben. Rückkehr zu Simulation beendet weitere TEM-Schaltbefehle. Kein automatischer Pumpen-Aus-Befehl.",
         "data": {
-          "operation_mode": "Betriebsmodus",
-          "execution_model": "Modell für Ausführungstest"
+          "operation_mode": "Betriebsmodus"
+        }
+      },
+      "live_control": {
+        "title": "Live-Freigaben Solarthermie",
+        "description": "Nur nach fachlicher Prüfung: unabhängige lokale Schutz- und Ausfallregelung muss jederzeit Vorrang haben; tatsächliche Reglerfreigabe, bestätigte Speicher-/Kollektorgrenzen und alleinige normale Schaltzuständigkeit sind erforderlich. Keine künstliche Freigabe und keine parallele Automation. Nicht konfigurierte Module bleiben gesperrt.",
+        "data": {
+          "live_stale_s": "Live: maximales HA-Meldealter (s)",
+          "live_house_enabled": "Solar Haus: Schalten erlauben",
+          "live_house_confirmed": "Solar Haus: lokale Schutzfunktionen und alleinige Schaltzuständigkeit fachlich bestätigt",
+          "live_house_permit": "Solar Haus: echte lokale Reglerfreigabe",
+          "live_house_store_max": "Solar Haus: bestätigte Speicher-Obergrenze (°C)",
+          "live_house_collector_min": "Solar Haus: bestätigte Kollektor-Untergrenze (°C)",
+          "live_house_collector_max": "Solar Haus: bestätigte Kollektor-Obergrenze (°C)",
+          "live_garage_enabled": "Solar Garage: Schalten erlauben",
+          "live_garage_confirmed": "Solar Garage: lokale Schutzfunktionen und alleinige Schaltzuständigkeit fachlich bestätigt",
+          "live_garage_permit": "Solar Garage: echte lokale Reglerfreigabe",
+          "live_garage_store_max": "Solar Garage: bestätigte Speicher-Obergrenze (°C)",
+          "live_garage_collector_min": "Solar Garage: bestätigte Kollektor-Untergrenze (°C)",
+          "live_garage_collector_max": "Solar Garage: bestätigte Kollektor-Obergrenze (°C)"
         }
       }
     },

@@ -35,7 +35,7 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"{entry_id}_{self.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)}, name="Thermal Energy Manager",
-            manufacturer="TEM", model="Simulation und virtueller Ausführungstest", sw_version=VERSION)
+            manufacturer="TEM", model="Heizungsmanagement", sw_version=VERSION)
         if self.key in ("solar_house_delta", "solar_garage_delta", "garage_energy", "grid_surplus", "grid_import_power", "grid_export_power", "grid_net_power"):
             self._attr_state_class = "measurement"
 
@@ -43,9 +43,9 @@ class ThermalSensor(CoordinatorEntity, SensorEntity):
     def native_value(self):
         data = self.coordinator.data
         if self.key == "mode":
-            return "Initialisierung – nur lesend" if data["initializing"] else "Ausführungstest – virtueller Helfer" if data["execution"]["armed"] else "Simulation – nur lesend"
+            return "Initialisierung" if data["initializing"] else "Live" if data["live"]["mode"] == "live" else "Simulation"
         if self.key == "health":
-            if data["warnings"] or data["invalid"] or data["age_warnings"] or self.coordinator.journal_error or (data["grid"]["mode"] == "signed" and data["grid"]["net_w"] is None):
+            if data["warnings"] or data["invalid"] or data["age_warnings"] or self.coordinator.journal_error or (data["grid"]["mode"] == "signed" and data["grid"]["net_w"] is None) or (data["live"]["mode"]=="live" and any(m["enabled"] and m["status"].startswith("Gesperrt") for m in data["live"]["modules"].values())):
                 return "Hinweise vorhanden"
             if not any(value is not None for value in data["values"].values()):
                 return "Keine Daten"
