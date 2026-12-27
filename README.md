@@ -1,8 +1,8 @@
 # Thermal Energy Manager (TEM)
 
-**Version 0.3.0 – Simulation / Live**
+**Version 0.3.1 – Simulation / Live**
 
-Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Im Modus Simulation werden keine Anlagenaktoren geschaltet. Im Live-Modus kann TEM die ausdrücklich freigegebenen normalen Pumpenregelungen für Solarthermie, Schichtung, Speichertransfer und Heizkreise übernehmen, ausschließlich unter unabhängig wirksamer lokaler Schutz- und Ausfallregelung. Feststoff, Öl, Trinkwasser und Wärmepumpe bleiben Modell/Monitoring.
+Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Im Modus Simulation werden keine Anlagenaktoren geschaltet. Im Live-Modus kann TEM die ausdrücklich freigegebenen normalen Pumpenregelungen für Solarthermie, Schichtung, Speichertransfer, Heizkreise und die Feststoffpumpe übernehmen, ausschließlich unter unabhängig wirksamer lokaler Schutz- und Ausfallregelung. Öl, Trinkwasser und Wärmepumpe bleiben Modell/Monitoring.
 
 ## Was bereits enthalten ist
 
@@ -35,9 +35,9 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 7. Parameter und Entitätszuordnung sind in den Optionen der Integration änderbar.
 8. Die erzeugten Entities erscheinen beim Gerät „Thermal Energy Manager“. Das TEM-Panel ist in der Seitenleiste für Administratoren sichtbar. Die Konfigurationsansicht verlinkt auf die nativen HA-Integrationsoptionen.
 
-### Update von 0.1.0 / 0.2.0 / 0.2.1 / 0.2.2 / 0.2.3
+### Update von 0.1.0 bis 0.3.0
 
-- Dateien im Repository aktualisieren, eine Version 0.3.0 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
+- Dateien im Repository aktualisieren, eine Version 0.3.1 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
 - Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
@@ -60,9 +60,10 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 - Der Wechsel auf Simulation stoppt neue TEM-Befehle, führt aber keinen pauschalen Ausschaltbefehl aus und reaktiviert keine anderen Automationen. Bereits begonnene Befehle können noch abgeschlossen werden. Geregelte Rückübernahme durch die bisher zuständige Steuerung ist erforderlich.
 - Unter **Live-Freigaben Speicher und Heizkreise** sind zusätzliche normale Pumpen einzeln zuordenbar und freigebbar. Dieselben Anforderungen an nachgewiesene lokale Schutz-/Ausfallregelung, lokale Freigabe, Schaltzuständigkeit und bestätigte Speichergrenzen gelten auch hier. Die Kellergrenze und Garagengrenze befinden sich in den Solar-Live-Optionen. Bei Transfer zusätzlich hydraulische Anschlüsse/Flussrichtung, Aufnahmefähigkeit, keine konkurrierende Steuerung und unabhängige Schutz- und Verriegelungsfunktionen bestätigen. Die automatische Anforderung sieht nur eine Transferrichtung gleichzeitig vor; die Anlage muss dies separat absichern. Eine Temperaturänderung zeigt keinen sicheren Durchfluss an.
 - Heizkreise: je Kreis ein echtes lokales Bedarfssignal oder mehrere `climate`-Entitäten mit tatsächlichem `hvac_action` auswählen. Es erfolgt keine TRV-Sollwertänderung. Den erforderlichen Mindestvolumenstrom und die lokale Pumpenfreigabe unabhängig von TEM sicherstellen. Unbekannter Bedarf sperrt Live für das betreffende Modul; Transfer erfordert aktuellen Bedarf aller drei Kreise.
-- Feststoffpumpe, Ölbrenner, Warmwasserzirkulation und Wärmepumpe werden **nicht** geschaltet. Beim Feststoffkessel wird nur der 60-°C-Kontakt und die Anzahl gemeldeter Pumpenzustandswechsel beobachtet. Aus einem inaktiven Kontakt lässt sich keine sichere Ausschaltentscheidung für die Wärmeabfuhr ableiten. Keine unabhängige Wärmeabfuhr durch HA-Logik ersetzen.
+- Feststoffpumpe: TEM schaltet sie nach dem 60-°C-Kontakt mit Einschaltverzögerung, Mindestlaufzeit und Ausschaltverzögerung. Voraussetzung ist die lokale Notfallschaltung auf dem Shelly, siehe [Feststoffpumpe](docs/FESTSTOFFPUMPE.md).
+- Ölbrenner, Warmwasserzirkulation und Wärmepumpe werden **nicht** geschaltet.
 
-### Normale Startwerte in 0.3.0
+### Normale Startwerte in 0.3.1
 
 | Parameter | Startwert |
 |---|---|
@@ -70,6 +71,7 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 | Normale Ladeziele, Haus-Keller / Garage | 75 °C / 85 °C (Vorschlag aus Warnschwellen, keine bestätigten Herstellergrenzen) |
 | Speicherbeladung | beide Kellerzonen mindestens 55 °C über 10 min; Pause bei 52 °C |
 | Schichtung und Transferdifferenz | 3 K / 2 K, 60 s (vorgeschlagen) |
+| Feststoffpumpe | Ein nach 60 s, Mindestlaufzeit 10 min, Aus nach 5 min Kontakt AUS |
 | Komfortreferenz Tag / Nacht | 22 °C / 20 °C |
 | Normales Öl-Heizzeitfenster | 05:00–22:00, nur Modell |
 | WP Nennwerte | 900 W elektrisch / 2.000 W thermisch, nur Modell |
@@ -90,10 +92,11 @@ node --check custom_components/thermal_energy_manager/frontend/panel.js
 node tests/test_frontend.cjs
 ```
 
-Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.3.0 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.3.1 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
 
 ## Dokumentation
 
+- [Feststoffpumpe und Shelly-Notfall-Skript](docs/FESTSTOFFPUMPE.md)
 - [Technische Roadmap](docs/ARCHITEKTUR.md)
 - [Sicherheits- und Freigabegrenzen](SECURITY.md)
 - [Änderungsprotokoll](CHANGELOG.md)

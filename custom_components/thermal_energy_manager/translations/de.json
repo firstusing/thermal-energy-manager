@@ -115,7 +115,12 @@
           "live_heating_pump_2_permit": "Heizkreis 2: echte lokale Reglerfreigabe",
           "live_heating_pump_3_enabled": "Heizkreis 3: Live erlauben",
           "live_heating_pump_3_confirmed": "Heizkreis 3: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
-          "live_heating_pump_3_permit": "Heizkreis 3: echte lokale Reglerfreigabe"
+          "live_heating_pump_3_permit": "Heizkreis 3: echte lokale Reglerfreigabe",
+          "live_wood_pump_enabled": "Feststoffpumpe: Live erlauben",
+          "live_wood_pump_confirmed": "Feststoffpumpe: lokale Notfallschaltung ohne HA/WLAN getestet, keine andere Steuerung aktiv",
+          "wood_start_s": "Feststoffpumpe: Einschaltverzögerung (s, max. 120)",
+          "wood_min_run_s": "Feststoffpumpe: Mindestlaufzeit (s)",
+          "wood_stop_s": "Feststoffpumpe: Ausschaltverzögerung nach Kontakt AUS (s)"
         }
       }
     },
@@ -143,7 +148,8 @@
           "heat_pump": "Wärmepumpe",
           "operation": "Betriebsmodus",
           "live_control": "Live-Freigaben Solarthermie",
-          "live_circulation": "Live-Freigaben Speicher und Heizkreise"
+          "live_circulation": "Live-Freigaben Speicher und Heizkreise",
+          "live_wood": "Live-Freigabe Feststoffpumpe"
         }
       },
       "storage": {
@@ -268,7 +274,7 @@
       },
       "operation": {
         "title": "Betriebsmodus",
-        "description": "Simulation berechnet; Live schaltet normal regelbare und separat freigegebene Solar-, Speicher- und Heizkreispumpen. Feststoff, Öl, Trinkwasser und WP bleiben Modell/Monitoring. Wechsel auf Simulation stoppt neue TEM-Befehle.",
+        "description": "Simulation berechnet; Live schaltet die separat freigegebenen Solar-, Speicher-, Heizkreis- und Feststoffpumpen. Öl, Trinkwasser und WP bleiben Modell/Monitoring. Wechsel auf Simulation stoppt neue TEM-Befehle.",
         "data": {
           "operation_mode": "Betriebsmodus"
         }
@@ -314,6 +320,17 @@
           "live_heating_pump_3_enabled": "Heizkreis 3: Live erlauben",
           "live_heating_pump_3_confirmed": "Heizkreis 3: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
           "live_heating_pump_3_permit": "Heizkreis 3: echte lokale Reglerfreigabe"
+        }
+      },
+      "live_wood": {
+        "title": "Live-Freigabe Feststoffpumpe",
+        "description": "TEM schaltet die Pumpe nach Einschaltverzögerung ein und erst nach Mindestlaufzeit und Ausschaltverzögerung wieder aus. Voraussetzung ist das lokale Notfall-Skript auf dem Shelly (docs/FESTSTOFFPUMPE.md), das ohne HA und WLAN nach 180 s einschaltet. Kontakt und Aktor werden unter Wärmeerzeuger zugeordnet.",
+        "data": {
+          "live_wood_pump_enabled": "Feststoffpumpe: Live erlauben",
+          "live_wood_pump_confirmed": "Feststoffpumpe: lokale Notfallschaltung ohne HA/WLAN getestet, keine andere Steuerung aktiv",
+          "wood_start_s": "Feststoffpumpe: Einschaltverzögerung (s, max. 120)",
+          "wood_min_run_s": "Feststoffpumpe: Mindestlaufzeit (s)",
+          "wood_stop_s": "Feststoffpumpe: Ausschaltverzögerung nach Kontakt AUS (s)"
         }
       }
     },
