@@ -30,7 +30,7 @@ DEFAULTS = {
     "live_garage_enabled": False, "live_garage_confirmed": False,
 }
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 PANEL_PATH = "thermal-energy-manager"
 ROLE_LABELS = {'cellar_upper': 'Keller oben', 'cellar_lower': 'Keller unten', 'garage_upper': 'Garage oben', 'garage_middle': 'Garage Mitte', 'garage_lower': 'Garage unten', 'collector_house': 'Kollektor Haus', 'collector_garage': 'Kollektor Garage', 'outdoor': 'Außentemperatur', 'wood_active': 'Feststoff aktiv', 'oil_enable': 'Ölbrenner-Freigabe', 'wood_pump': 'Feststoffpumpe', 'house_solar_pump': 'Solarpumpe Haus', 'garage_solar_pump': 'Solarpumpe Garage', 'garage_load_pump': 'Transferpumpe zur Garage', 'garage_unload_pump': 'Transferpumpe von Garage', 'layer_pump': 'Schichtpumpe', 'heating_pump_1': 'Heizkreis 1', 'heating_pump_2': 'Heizkreis 2', 'heating_pump_3': 'Heizkreis 3', 'dhw_pump': 'Warmwasser-Zirkulation', 'grid_import': 'Netzbezug', 'grid_export': 'Netzeinspeisung', 'solar_house_on': 'Haus Ein-Differenz (K)', 'solar_house_off': 'Haus Aus-Differenz (K)', 'solar_house_start_s': 'Haus Ein-Verzögerung (s)', 'solar_house_stop_s': 'Haus Aus-Verzögerung (s)', 'solar_garage_on': 'Garage Ein-Differenz (K)', 'solar_garage_off': 'Garage Aus-Differenz (K)', 'solar_garage_start_s': 'Garage Ein-Verzögerung (s)', 'solar_garage_stop_s': 'Garage Aus-Verzögerung (s)', 'load_min': 'Keller Beladefreigabe (°C)', 'load_pause': 'Keller Beladepause (°C)', 'load_delay_s': 'Beladeverzögerung (s)', 'cellar_warning': 'Keller Warnschwelle (°C)', 'garage_warning': 'Garage Warnschwelle (°C)', 'stale_s': 'Maximales Alter HA-Messwert (s)', 'startup_s': 'Initialisierungszeit (s)', 'garage_volume': 'Garage Volumen (l, Annahme)', 'energy_reference': 'Wärmereserve Referenz (°C)', 'power_stale_s': 'Maximales Alter Netzleistung (s)'}
 
@@ -116,7 +116,7 @@ ROLE_LABELS.update({
 for i in range(1,4):
     ROLE_LABELS[f"heating_demand_{i}"] = f"Heizkreis {i}: lokales Heizbedarfssignal (optional)"
     ROLE_LABELS[f"climates_{i}"] = f"Heizkreis {i}: zugeordnete Raumthermostate"
-# Only normal, explicitly confirmed circulation modules may execute. Wood/boiler/DHW/HP remain separate.
+# Only normal, explicitly confirmed circulation modules may execute. Wood has its own module (wood.py); boiler/DHW/HP remain read-only.
 NORMAL_LIVE_ACTORS = ("layer_pump","garage_load_pump","garage_unload_pump","heating_pump_1","heating_pump_2","heating_pump_3")
 NORMAL_LIVE_PERMITS = tuple(f"live_{a}_permit" for a in NORMAL_LIVE_ACTORS)
 for a in NORMAL_LIVE_ACTORS:
@@ -126,3 +126,16 @@ for a in NORMAL_LIVE_ACTORS:
         f"live_{a}_confirmed": f"{ROLE_LABELS[a]}: unabhängige Schutz-/Ausfallregelung und Hydraulik geprüft",
         f"live_{a}_permit": f"{ROLE_LABELS[a]}: echte lokale Reglerfreigabe",
     })
+# Solid fuel boiler pump. Start values, adjustable in the options.
+DEFAULTS.update({
+    "live_wood_pump_enabled": False, "live_wood_pump_confirmed": False,
+    "wood_start_s": 60, "wood_min_run_s": 600, "wood_stop_s": 300,
+})
+WOOD_LABELS = {
+    "live_wood_pump_enabled": "Feststoffpumpe: Live erlauben",
+    "live_wood_pump_confirmed": "Feststoffpumpe: lokale Notfallschaltung ohne HA/WLAN getestet, keine andere Steuerung aktiv",
+    "wood_start_s": "Feststoffpumpe: Einschaltverzögerung (s, max. 120)",
+    "wood_min_run_s": "Feststoffpumpe: Mindestlaufzeit (s)",
+    "wood_stop_s": "Feststoffpumpe: Ausschaltverzögerung nach Kontakt AUS (s)",
+}
+ROLE_LABELS.update(WOOD_LABELS)

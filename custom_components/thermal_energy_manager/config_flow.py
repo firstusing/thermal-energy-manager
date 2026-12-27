@@ -3,7 +3,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS, LIVE_PERMIT_ROLES, LIVE_LIMIT_KEYS, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, CLIMATE_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, NORMAL_LIVE_PERMITS
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS, LIVE_PERMIT_ROLES, LIVE_LIMIT_KEYS, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, CLIMATE_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, NORMAL_LIVE_PERMITS, WOOD_LABELS
 
 GROUPS = {
     "storage": ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower",
@@ -19,6 +19,7 @@ GROUPS = {
     "operation": ("operation_mode",),
     "live_control": ("live_stale_s", *[f"live_{c}_{k}" for c in LIVE_CHANNELS for k in ("enabled", "confirmed", "permit", "store_max", "collector_min", "collector_max")]),
     "live_circulation": tuple(f"live_{a}_{k}" for a in NORMAL_LIVE_ACTORS for k in ("enabled","confirmed","permit")),
+    "live_wood": tuple(WOOD_LABELS),
     "diagnostics": ("cellar_warning", "garage_warning", "stale_s", "temperature_strict_age", "startup_s"),
 }
 
@@ -60,6 +61,8 @@ def schema(values=None, keys=None):
         low, high = (0, 3600) if key.endswith("_s") else (0, 120)
         if key.endswith("_h"):
             low, high = 0, 23
+        elif key == "wood_start_s":
+            low, high = 0, 120
         elif key == "live_stale_s":
             low, high = 15, 180
         elif key in ("stale_s", "power_stale_s"):
@@ -159,6 +162,9 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_live_circulation(self, user_input=None):
         return await self._group("live_circulation", user_input)
+
+    async def async_step_live_wood(self, user_input=None):
+        return await self._group("live_wood", user_input)
 
     async def async_step_diagnostics(self, user_input=None):
         return await self._group("diagnostics", user_input)

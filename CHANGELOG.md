@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.3.1 – Live-Steuerung der Feststoffpumpe
+
+- TEM schaltet die Feststoffpumpe nach dem 60-°C-Kontakt: Ein nach 60 s, Mindestlaufzeit 10 min, Aus nach 5 min durchgehend inaktivem Kontakt. Alle drei Zeiten sind einstellbar, die Einschaltverzögerung bis 120 s.
+- Unbekannter Kontakt schaltet nie aus. Schaltungen der lokalen Notfallschaltung werden übernommen, unbestätigte Befehle nach 20 s wiederholt.
+- Neuer Optionsbereich „Live-Freigabe Feststoffpumpe“, standardmäßig aus. Shelly-Notfall-Skript und Test in docs/FESTSTOFFPUMPE.md.
+
 ## 0.3.0 – Betriebsstrategie und erweiterte Live-Pumpenmodule
 
 - Simulation/Live ohne Testhelfer; reale Schaltanforderungen zusätzlich für Schichtung, Speichertransfer und drei Heizkreise unter separaten unabhängigen lokalen Freigaben.

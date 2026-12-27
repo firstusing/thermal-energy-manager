@@ -56,7 +56,7 @@ class PlantStrategy:
             reserve=max(reserve,target)
         day=in_window(hour,cfg["oil_day_start_h"],cfg["oil_day_end_h"])
         comfort=cfg["comfort_day"] if day else cfg["comfort_night"]
-        # Wood never obtains an OFF command from the binary 60 C contact.
+        # The coordinator replaces this observation with the timed result of wood.py.
         actual=values.get("wood_pump")
         if type(actual) is bool:
             if type(self.pump_last) is bool and actual != self.pump_last:
@@ -66,9 +66,7 @@ class PlantStrategy:
             self.pump_last=None
         self.pump_changes=[t for t in self.pump_changes if now-t<=cfg["wood_cycle_window_s"]]
         add("wood_pump",True if wood is True else None,"wood_contact",
-            ("60-°C-Kontakt aktiv; Wärmeabfuhr durch lokale Regelung erforderlich." if wood is True
-             else "Restwärme aus Binärkontakt nicht bestimmbar; keine Ausschaltentscheidung.")
-            +f" Pumpenwechsel im Beobachtungsfenster: {len(self.pump_changes)}.",("wood_active",))
+            "60-°C-Kontakt aktiv." if wood is True else "60-°C-Kontakt nicht aktiv oder unbekannt.",("wood_active",))
         layer_eligible=None if upper is None or lower is None else max(cellar)<cfg["solar_house_normal_max"]
         layer=self.differential("layer",lower-upper if layer_eligible else None,now,cfg["layer_on"],cfg["layer_off"],cfg["layer_delay_s"],False if initializing else layer_eligible)
         add("layer_pump",layer,"layer_delta","Modell: untere Kammer wärmer als obere; Schichtung nach Differenz und Verzögerung.",

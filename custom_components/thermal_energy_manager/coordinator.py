@@ -13,6 +13,7 @@ from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
 from .grid import grid_power
 from .live import SolarLive, CirculationLive, SOLAR_ROLES
+from .wood import WoodPump, WARN_ATTEMPTS
 from .strategy import PlantStrategy, aggregate_demand, LABELS
 from .readings import normalize_reading, AGE_UNCONFIRMED
 
@@ -32,6 +33,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.journal_error = None
         self.live = {c: SolarLive(c) for c in LIVE_CHANNELS}
         self.normal_live = {a:CirculationLive(a) for a in NORMAL_LIVE_ACTORS}
+        self.wood = WoodPump()
         self.strategy = PlantStrategy()
         self.stopping = False
 
@@ -160,6 +162,42 @@ class ThermalCoordinator(DataUpdateCoordinator):
                            "last_command": controller.last_command, "permit": permit, "permit_age_s": permit_detail["age_s"],
                            "fault": controller.fault is not None, "label":ROLE_LABELS[actor]}
         return {"mode": "live" if self._live_allowed() else "read_only", "modules": statuses}
+
+    async def _run_wood(self, values, wood, utc):
+        """Runs before the other modules so that their waits or faults cannot delay it."""
+        desired, _, detail, remaining = wood
+        pump = values["wood_pump"]
+        if not self._live_allowed():
+            self.wood.clear_pending()
+            status, target = "Simulation – keine Schaltung", None
+        else:
+            status, target = self.wood.plan(self.config, monotonic(), desired, pump, detail)
+        entity = self.config.get("wood_pump")
+        if type(target) is bool:
+            service = "turn_on" if target else "turn_off"
+            current = self.hass.states.get(entity)
+            contact = self.hass.states.get(self.config["wood_active"])
+            if (not current or current.state != ("on" if pump else "off")
+                    or not contact or contact.state != ("on" if target else "off")):
+                status = "Zustand seit Berechnung geändert – neue Prüfung im nächsten Zyklus"
+            else:
+                self.wood.sent(target, monotonic())
+                try:
+                    await asyncio.wait_for(self.hass.services.async_call(
+                        "switch", service, {"entity_id": entity}, blocking=True), timeout=5)
+                    status = "Schaltbefehl gesendet – warte auf HA-Schaltmeldung"
+                except Exception:
+                    status = "Schaltbefehl fehlgeschlagen – wird wiederholt"
+                    _LOGGER.exception("TEM Live-Schaltung fehlgeschlagen: wood_pump")
+                if self.wood.attempts <= WARN_ATTEMPTS and self.journal.observe("live:command:wood_pump", (monotonic(), service),
+                        f"Live {ROLE_LABELS['wood_pump']}: {service}", f"{entity}: {status}", utc,
+                        "warning" if self.wood.fault or "fehlgeschlagen" in status else "info") and not self.journal_error:
+                    self.store.async_delay_save(self._journal_data, 10)
+        if self.wood.fault:
+            status = self.wood.fault
+        return {"status": status, "entity": entity, "enabled": self.config["live_wood_pump_enabled"],
+                "last_command": self.wood.last_command, "permit": None, "permit_age_s": None, "remaining_s": remaining,
+                "fault": self.wood.fault is not None, "label": ROLE_LABELS["wood_pump"]}
 
     def _log(self, data, utc):
         changed = self.journal.prune(utc)
@@ -299,7 +337,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
             if value is not None and value >= cfg["cellar_warning" if role.startswith("cellar") else "garage_warning"]:
                 warning.append(role)
         invalid = [key for key in quality if readings[key]["entity"] and values[key] is None]
-        if values["wood_active"] is True and values["wood_pump"] is not True:
+        wood = self.wood.evaluate(cfg, now, values["wood_active"], values["wood_pump"])
+        wood_live = cfg["live_wood_pump_enabled"] and cfg["live_wood_pump_confirmed"] and self._live_allowed()
+        if values["wood_active"] is True and values["wood_pump"] is not True and not (wood_live and wood[1] == "start_delay"):
             warning.append("wood_pump_unconfirmed")
         energy = estimated_energy([model_values[k] for k in ("garage_upper", "garage_middle", "garage_lower")],
                                   cfg["garage_volume"], cfg["energy_reference"])
@@ -320,7 +360,10 @@ class ThermalCoordinator(DataUpdateCoordinator):
         if not all(room_fresh.values()):
             for k in ("garage_load_pump","garage_unload_pump","oil_enable","heat_pump_enable"):
                 strategy["decisions"][k]["age_unconfirmed"]=True
+        strategy["decisions"]["wood_pump"].update(state=wood[0], reason=wood[1], detail=wood[2], remaining_s=wood[3])
+        wood_status = await self._run_wood(values, wood, utc)
         live = await self._run_live(values, readings, initializing, utc, strategy, room_fresh)
+        live["modules"]["wood_pump"] = wood_status
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
               "thermal_w": values["heat_pump_thermal"], "inlet_c": values["heat_pump_inlet"],
