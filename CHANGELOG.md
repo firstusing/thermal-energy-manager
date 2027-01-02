@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.4.0 – Anlagensteuerung als Hauptsystem
+
+- Neue Anlagensteuerung: Ölheizung mit Zeitplan und Legionellenschutz, Transferpumpen als Paar, Solar Haus mit Schichtpumpe, Solar Garage. Regeln wie in der bisherigen Automation.
+- Probelauf in der Simulation: TEM vergleicht sich mit der Automation und protokolliert Abweichungen ab 150 s.
+- Schutz gegen doppelte Steuerung: TEM schaltet nur, wenn die zugeordnete Automation aus ist. Das gilt auch für die Feststoffpumpe.
+- Warnung, wenn weder Automation noch TEM die Anlage steuert.
+- Fehlgeschlagene Befehle werden wiederholt, statt das Modul zu sperren. Eine lokale Reglerfreigabe ist für die Anlagensteuerung nicht nötig.
+
 ## 0.3.2 – Transferpumpen laufen immer gemeinsam
 
 - Transferpumpe zur Garage und Transferpumpe von Garage sind ein Paar: ein gemeinsamer Befehl, gemeinsam ein und gemeinsam aus. Die bisherige gegenseitige Verriegelung entfällt.

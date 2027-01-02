@@ -3,7 +3,8 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS, LIVE_PERMIT_ROLES, LIVE_LIMIT_KEYS, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, CLIMATE_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, NORMAL_LIVE_PERMITS, WOOD_LABELS
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, HEAT_PUMP_ROLES, SELECT_OPTIONS, LIVE_PERMIT_ROLES, LIVE_LIMIT_KEYS, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, CLIMATE_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, NORMAL_LIVE_PERMITS, WOOD_LABELS, PLANT_LABELS, SCHEDULE_ROLES
+from .plant import missing_roles
 
 GROUPS = {
     "storage": ("cellar_upper", "cellar_lower", "garage_upper", "garage_middle", "garage_lower",
@@ -17,6 +18,7 @@ GROUPS = {
     "circuits": ("heating_pump_1", "heating_pump_2", "heating_pump_3", "dhw_pump", *DEMAND_ROLES, *CLIMATE_ROLES, "comfort_day", "comfort_night"),
     "energy": ("grid_meter_mode", "grid_import", "grid_export", "grid_signed", "grid_positive_direction", "power_stale_s"),
     "operation": ("operation_mode",),
+    "plant_control": (*PLANT_LABELS, "heating_storage_target"),
     "live_control": ("live_stale_s", *[f"live_{c}_{k}" for c in LIVE_CHANNELS for k in ("enabled", "confirmed", "permit", "store_max", "collector_min", "collector_max")]),
     "live_circulation": tuple(f"live_{a}_{k}" for a in NORMAL_LIVE_ACTORS for k in ("enabled","confirmed","permit")),
     "live_wood": tuple(WOOD_LABELS),
@@ -28,18 +30,19 @@ def schema(values=None, keys=None):
     values = values or {}
     fields = {}
     for roles, domain in ((TEMPERATURE_ROLES, "sensor"), ((*BINARY_ROLES, *LIVE_PERMIT_ROLES, *DEMAND_ROLES, *NORMAL_LIVE_PERMITS), "binary_sensor"),
-                          (ACTOR_ROLES, "switch"), (POWER_ROLES, "sensor"), (TARGET_ROLES, "input_number")):
+                          (ACTOR_ROLES, "switch"), (POWER_ROLES, "sensor"), (TARGET_ROLES, "input_number"),
+                          (SCHEDULE_ROLES, "schedule"), (("legacy_controller",), "automation")):
         for key in roles:
             if keys is not None and key not in keys:
                 continue
             marker = vol.Optional(key, description={"suggested_value": values[key]}) if values.get(key) else vol.Optional(key)
             # Sensors lacking device_class (e.g. custom VBus sensors) remain selectable.
             fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
-    for key in CLIMATE_ROLES:
+    for key, domain in (*((k, "climate") for k in CLIMATE_ROLES), ("notify_targets", "notify")):
         if keys is not None and key not in keys:
             continue
         marker = vol.Optional(key, description={"suggested_value": values[key]}) if values.get(key) else vol.Optional(key)
-        fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain="climate", multiple=True))
+        fields[marker] = selector.EntitySelector(selector.EntitySelectorConfig(domain=domain, multiple=True))
     for key in LIVE_LIMIT_KEYS:
         if keys is not None and key not in keys:
             continue
@@ -63,6 +66,10 @@ def schema(values=None, keys=None):
             low, high = 0, 23
         elif key == "wood_start_s":
             low, high = 0, 120
+        elif key == "plant_stale_s":
+            low, high = 600, 86400
+        elif key == "disinfection_temp":
+            low, high = 55, 80
         elif key == "live_stale_s":
             low, high = 15, 180
         elif key in ("stale_s", "power_stale_s"):
@@ -131,6 +138,8 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
             candidate = {k: v for k, v in current.items() if k not in keys}
             candidate.update(user_input)
             errors = errors_for(candidate)
+            if name == "plant_control" and candidate.get("plant_control_enabled") and missing_roles(candidate):
+                errors["plant_control_enabled"] = "plant_roles"
             if not errors:
                 return self.async_create_entry(title="", data=candidate)
             current = candidate
@@ -156,6 +165,9 @@ class ThermalOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_operation(self, user_input=None):
         return await self._group("operation", user_input)
+
+    async def async_step_plant_control(self, user_input=None):
+        return await self._group("plant_control", user_input)
 
     async def async_step_live_control(self, user_input=None):
         return await self._group("live_control", user_input)

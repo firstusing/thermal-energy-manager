@@ -30,11 +30,11 @@ async def async_setup_entry(hass, entry):
 
 
 def _watch_transfer_pumps(hass, entry, coordinator):
-    """Check the pair as soon as one pump reports a change instead of at the next 10 s cycle."""
+    """React at once to the pumps, the solid fuel contact and the former automation, not at the next 10 s cycle."""
     from homeassistant.core import callback
     from homeassistant.helpers.event import async_track_state_change_event
-    entities = [coordinator.config.get(a) for a in TRANSFER_PUMPS]
-    if not all(entities):
+    entities = [entity for a in (*TRANSFER_PUMPS, "wood_active", "legacy_controller") if (entity := coordinator.config.get(a))]
+    if not entities:
         return
 
     @callback
