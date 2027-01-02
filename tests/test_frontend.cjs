@@ -62,7 +62,12 @@ assert.match(panel.shadowRoot.innerHTML,/Reale Schaltbefehle nur für freigegebe
 assert.match(panel.shadowRoot.innerHTML,/switch.solar/);
 assert.match(panel.shadowRoot.innerHTML,/Restzeit<\/span><strong>42 s/);
 assert.doesNotMatch(panel.shadowRoot.innerHTML,/Virtueller Testhelfer/);
-snapshot.data.live.mode="read_only";panel.render();
+snapshot.data.live.modules.plant_oil={label:"Ölheizung",status:"Probelauf – stimmt überein",detail:"Aus: Feststoff aktiv.",entity:"switch.oil",remaining_s:null};snapshot.data.plant_unattended=true;panel.render();
+assert.match(panel.shadowRoot.innerHTML,/Probelauf – stimmt überein/);
+assert.match(panel.shadowRoot.innerHTML,/Aus: Feststoff aktiv\./);
+assert.match(panel.shadowRoot.innerHTML,/Niemand steuert die Anlage/);
+snapshot.data.plant_unattended=false;snapshot.data.live.mode="read_only";panel.render();
+assert.doesNotMatch(panel.shadowRoot.innerHTML,/Niemand steuert die Anlage/);
 assert.match(panel.shadowRoot.innerHTML,/Keine TEM-Schaltbefehle/);
 panel.tab="overview";panel._hass={callWS:async()=>{throw new Error("Offline");}};await panel.refresh();
 assert.match(panel.shadowRoot.innerHTML,/Aktuelle Daten nicht bestätigt/);

@@ -1,6 +1,6 @@
 # Thermal Energy Manager (TEM)
 
-**Version 0.3.2 – Simulation / Live**
+**Version 0.4.0 – Simulation / Live**
 
 Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Im Modus Simulation werden keine Anlagenaktoren geschaltet. Im Live-Modus kann TEM die ausdrücklich freigegebenen normalen Pumpenregelungen für Solarthermie, Schichtung, Speichertransfer, Heizkreise und die Feststoffpumpe übernehmen, ausschließlich unter unabhängig wirksamer lokaler Schutz- und Ausfallregelung. Öl, Trinkwasser und Wärmepumpe bleiben Modell/Monitoring.
 
@@ -37,7 +37,7 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 
 ### Update von 0.1.0 bis 0.3.0
 
-- Dateien im Repository aktualisieren, eine Version 0.3.2 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
+- Dateien im Repository aktualisieren, eine Version 0.4.0 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
 - Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
@@ -62,9 +62,10 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 - Transferpumpen: TEM schaltet beide als Paar ein und aus, sobald eine Richtung angefordert wird. Beide müssen zugeordnet, freigegeben und bestätigt sein und je eine lokale Freigabe haben, sonst schaltet TEM keine von beiden. Wird eine Pumpe von außen geschaltet, zieht TEM die andere sofort nach (ein wie aus), auch bei fehlenden Messwerten oder erreichten Speichergrenzen. Ausnahme: Meldet eine lokale Freigabe AUS, wird nicht eingeschaltet. Nach einer externen Schaltung bleibt die Modellsteuerung wie bei den anderen Pumpen gesperrt, bis die Integration neu geladen wird; die Kopplung läuft weiter. Melden nach drei Versuchen nicht beide EIN, werden beide ausgeschaltet.
 - Heizkreise: je Kreis ein echtes lokales Bedarfssignal oder mehrere `climate`-Entitäten mit tatsächlichem `hvac_action` auswählen. Es erfolgt keine TRV-Sollwertänderung. Den erforderlichen Mindestvolumenstrom und die lokale Pumpenfreigabe unabhängig von TEM sicherstellen. Unbekannter Bedarf sperrt Live für das betreffende Modul; Transfer erfordert aktuellen Bedarf aller drei Kreise.
 - Feststoffpumpe: TEM schaltet sie nach dem 60-°C-Kontakt mit Einschaltverzögerung, Mindestlaufzeit und Ausschaltverzögerung. Voraussetzung ist die lokale Notfallschaltung auf dem Shelly, siehe [Feststoffpumpe](docs/FESTSTOFFPUMPE.md).
-- Ölbrenner, Warmwasserzirkulation und Wärmepumpe werden **nicht** geschaltet.
+- **Anlagensteuerung (Hauptsystem):** übernimmt Ölheizung mit Legionellenschutz, Transferpumpen, Solar Haus mit Schichtpumpe und Solar Garage von der bisherigen Automation. Sie ersetzt für diese Pumpen die einzelnen Live-Freigaben; eine lokale Reglerfreigabe ist dafür nicht nötig. Siehe [Anlagensteuerung](docs/ANLAGENSTEUERUNG.md).
+- Ohne Anlagensteuerung wird der Ölbrenner nicht geschaltet. Warmwasserzirkulation und Wärmepumpe werden nie geschaltet.
 
-### Normale Startwerte in 0.3.2
+### Normale Startwerte in 0.4.0
 
 | Parameter | Startwert |
 |---|---|
@@ -93,7 +94,7 @@ node --check custom_components/thermal_energy_manager/frontend/panel.js
 node tests/test_frontend.cjs
 ```
 
-Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.3.2 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.4.0 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
 
 ## Dokumentation
 
