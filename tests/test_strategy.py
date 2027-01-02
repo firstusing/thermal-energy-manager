@@ -71,14 +71,3 @@ class CirculationTests(unittest.TestCase):
         self.rooms[1]=True
         self.readings['cellar_upper']['age_s']=61
         self.assertIsNone(self.plan(runner)[1])
-    def test_load_continuous_fresh_temperature_and_opposite(self):
-        runner=CirculationLive('garage_load_pump')
-        self.assertIsNone(self.plan(runner,0)[1])
-        self.values['cellar_upper']=54
-        self.assertIsNone(self.plan(runner,599)[1])
-        self.values['cellar_upper']=55
-        self.assertIsNone(self.plan(runner,600)[1])
-        self.assertIsNone(self.plan(runner,1199)[1])
-        self.assertIs(self.plan(runner,1200)[1],True)
-        self.values['garage_unload_pump']=True
-        self.assertIsNone(self.plan(runner,1201)[1])

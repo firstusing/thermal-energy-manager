@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.2 – Transferpumpen laufen immer gemeinsam
+
+- Transferpumpe zur Garage und Transferpumpe von Garage sind ein Paar: ein gemeinsamer Befehl, gemeinsam ein und gemeinsam aus. Die bisherige gegenseitige Verriegelung entfällt.
+- Wird eine der beiden von außen geschaltet, zieht TEM die andere sofort nach statt erst im nächsten 10-s-Zyklus.
+- Melden nach drei Versuchen nicht beide EIN, schaltet TEM beide aus und zeigt eine Störung.
+- Beide Pumpen müssen für Live freigegeben, bestätigt und mit lokaler Freigabe versehen sein.
+
 ## 0.3.1 – Live-Steuerung der Feststoffpumpe
 
 - TEM schaltet die Feststoffpumpe nach dem 60-°C-Kontakt: Ein nach 60 s, Mindestlaufzeit 10 min, Aus nach 5 min durchgehend inaktivem Kontakt. Alle drei Zeiten sind einstellbar, die Einschaltverzögerung bis 120 s.

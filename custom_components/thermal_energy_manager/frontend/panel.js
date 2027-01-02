@@ -1,4 +1,4 @@
-/* Thermal Energy Manager 0.3.1 — only reads the authenticated snapshot. */
+/* Thermal Energy Manager 0.3.2 — only reads the authenticated snapshot. */
 const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const number = (v, digits=1) => typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}) : "—";
 const reading = (v, unit="", digits=1) => typeof v === "number" && Number.isFinite(v) ? `${number(v,digits)}${unit ? " "+unit : ""}` : "—";
@@ -246,7 +246,7 @@ class TEMPanel extends HTMLElement {
     const nav=[["overview","Übersicht","grid"],["log","Entscheidungen","list"],["diagnostics","Diagnose","shield"],["config","Konfiguration","setting"]];
     const body=!this.snapshot?'<div class="panel loading">Warte auf TEM-Messwerte …</div>':this.tab==="log"?this.log():this.tab==="diagnostics"?this.diagnostics():this.tab==="config"?this.config():this.overview();
     this.shadowRoot.innerHTML=`<style>${CSS}</style><main class="shell">
-      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.3.1")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
+      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.3.2")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
       ${bad?`<div class="global-error"><strong>Aktuelle Daten nicht bestätigt.</strong> ${esc(this.error||"Letzte Koordinator-Aktualisierung fehlgeschlagen.")} ${d?"Die letzte Momentaufnahme wird noch angezeigt.":""}</div>`:""}
       <nav class="tabs" aria-label="TEM Bereiche" role="tablist">${nav.map(([key,label,ic])=>`<button class="nav" role="tab" aria-selected="${this.tab===key}" data-action="tab" data-value="${key}">${icon(ic)}${label}</button>`).join("")}</nav>
       ${body}<div class="foot">Live nur für fachlich freigegebene normale Pumpen · Keine Sicherheitsfreigabe durch TEM</div>

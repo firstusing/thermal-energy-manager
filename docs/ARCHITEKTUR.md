@@ -4,7 +4,7 @@
 
 Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenübersicht, modularen Wärmequellen, Speichern und Verbrauchern. Entitäten und Räume werden lokal zugeordnet. Keine privaten Entitätsnamen, Adressen, Fotos, Zugangsdaten oder Betriebsdaten werden in einem öffentlichen Repository gespeichert.
 
-## Stand 0.3.1
+## Stand 0.3.2
 
 - Config Flow und Options Flow: feste Rollen für eine Referenz-Topologie, optionale Entitätszuordnung über grafische Selektoren. Beliebige Modulinstanzen folgen in einer späteren Version.
 - Coordinator: HA-Zustände alle zehn Sekunden lesend abfragen; 60 s Initialisierung; Einheit, Plausibilität und Alter prüfen; ältere Temperaturmeldungen bleiben lesbar und als Aktualität offen gekennzeichnet. Strikte Prüfung intern optional, bei Leistungen obligatorisch. Ein regelmäßig neu veröffentlichtes, aber veraltetes VBus-Signal kann dadurch nicht sicher erkannt werden; eine eigene Quell-Telemetrie ist geplant.
@@ -15,6 +15,7 @@ Generische Home-Assistant-Integration mit deutschsprachiger zentraler Anlagenüb
 - Options Flow: nach Themen gruppiert, erhält die bisherigen Zuordnungen.
 - Strategy: Temperaturdifferenzen, dynamische Heizwasserreserve, TRV-/Bedarfsmeldungen, Öl-/WP-Bedarf und Transfertrend. Pumpentakten wird gezählt.
 - Feststoffpumpe (`wood.py`): Zeitregelung nach 60-°C-Kontakt. Läuft vor den anderen Modulen, übernimmt externe Schaltungen und wiederholt fehlgeschlagene Befehle, statt sich zu sperren.
+- Transferpumpen (`transfer.py`): beide Pumpen sind ein Paar mit einem gemeinsamen Schaltbefehl. Eine einzeln laufende Pumpe wird sofort bei der Zustandsmeldung angeglichen, auch während Initialisierung oder Sperre.
 - Live-Pfad für normale Solarthermie, Schichtung, Speichertransfer und Heizkreispumpen nur nach separat bestätigten lokalen Schutz-/Ausfallfunktionen, aktiver lokaler Freigabe, gültiger Temperaturgrenzen und eindeutiger Schaltzuständigkeit; unabhängige Hysterese mit Rückmeldungsüberwachung. Öl, Warmwasserzirkulation und Wärmepumpe ohne Schreibpfad. Simulation sendet keinerlei Anlagen-Schaltbefehle.
 
 ## Vorgesehene Architektur

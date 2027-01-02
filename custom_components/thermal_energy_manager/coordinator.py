@@ -8,11 +8,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, TRANSFER_PUMPS
 from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
 from .grid import grid_power
 from .live import SolarLive, CirculationLive, SOLAR_ROLES
+from .transfer import TransferPair, MAX_ATTEMPTS
 from .wood import WoodPump, WARN_ATTEMPTS
 from .strategy import PlantStrategy, aggregate_demand, LABELS
 from .readings import normalize_reading, AGE_UNCONFIRMED
@@ -32,7 +33,8 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.journal = Journal()
         self.journal_error = None
         self.live = {c: SolarLive(c) for c in LIVE_CHANNELS}
-        self.normal_live = {a:CirculationLive(a) for a in NORMAL_LIVE_ACTORS}
+        self.normal_live = {a:CirculationLive(a) for a in NORMAL_LIVE_ACTORS if a not in TRANSFER_PUMPS}
+        self.transfer = TransferPair()
         self.wood = WoodPump()
         self.strategy = PlantStrategy()
         self.stopping = False
@@ -133,15 +135,10 @@ class ThermalCoordinator(DataUpdateCoordinator):
                 current = self.hass.states.get(entity)
                 local = self.hass.states.get(self.config[p+"permit"])
                 elapsed=max(0,(dt_util.utcnow()-utc).total_seconds())
-                required=SOLAR_ROLES[c] if solar else ("cellar_upper","cellar_lower","garage_upper","garage_middle","garage_lower") if c.startswith("garage_") else ("cellar_upper","cellar_lower")
+                required=SOLAR_ROLES[c] if solar else ("cellar_upper","cellar_lower")
                 fresh=permit_detail["age_s"] is not None and permit_detail["age_s"]+elapsed<=self.config["live_stale_s"] and all(
                     readings[k]["age_s"] is not None and readings[k]["age_s"]+elapsed<=self.config["live_stale_s"] for k in required)
-                other_ok=True
-                if target and c.startswith("garage_") and not solar:
-                    other="garage_unload_pump" if c=="garage_load_pump" else "garage_load_pump"
-                    other_state=self.hass.states.get(self.config.get(other,""))
-                    other_ok=bool(other_state and other_state.state=="off")
-                if not current or current.state != ("on" if values[actor] else "off") or not local or local.state != "on" or not fresh or not other_ok:
+                if not current or current.state != ("on" if values[actor] else "off") or not local or local.state != "on" or not fresh:
                     controller.suspend()
                     status = "Gesperrt: Aktor/Freigabe/Quelle seit Berechnung nicht bestätigt"
                 else:
@@ -198,6 +195,49 @@ class ThermalCoordinator(DataUpdateCoordinator):
         return {"status": status, "entity": entity, "enabled": self.config["live_wood_pump_enabled"],
                 "last_command": self.wood.last_command, "permit": None, "permit_age_s": None, "remaining_s": remaining,
                 "fault": self.wood.fault is not None, "label": ROLE_LABELS["wood_pump"]}
+
+    async def _run_transfer(self, values, readings, initializing, utc, strategy, room_fresh):
+        """One service call for both pumps; also follows a pump that was switched from outside."""
+        pair = self.transfer
+        permits = {}
+        for a in TRANSFER_PUMPS:
+            permit, _, detail = self.read(f"live_{a}_permit", "binary", utc)
+            permits[a] = (permit, detail["age_s"])
+        if not self._live_allowed():
+            pair.suspend()
+            status, target = "Simulation – keine Schaltung", None
+        else:
+            status, target = pair.plan(self.config, monotonic(), initializing, values, readings, permits,
+                                       strategy["decisions"], room_fresh, bool(self.journal_error or not self.last_update_success))
+        entities = [self.config.get(a) for a in TRANSFER_PUMPS]
+        if type(target) is bool:
+            service = "turn_on" if target else "turn_off"
+            def raw(entity):
+                state = self.hass.states.get(entity)
+                return state.state if state else None
+            changed = any(type(values[a]) is bool and raw(e) != ("on" if values[a] else "off") for a, e in zip(TRANSFER_PUMPS, entities))
+            denied = not pair.coupling and any(raw(self.config[f"live_{a}_permit"]) != "on" for a in TRANSFER_PUMPS)
+            if changed or denied:
+                status = "Zustand oder Freigabe seit Berechnung geändert – neue Prüfung im nächsten Zyklus"
+            else:
+                pair.sent(target, monotonic())
+                result = "Schaltbefehl an beide Pumpen gesendet – warte auf HA-Schaltmeldung"
+                try:
+                    await asyncio.wait_for(self.hass.services.async_call(
+                        "switch", service, {"entity_id": entities}, blocking=True), timeout=5)
+                except Exception:
+                    result = "Schaltbefehl fehlgeschlagen – wird wiederholt"
+                    _LOGGER.exception("TEM Live-Schaltung fehlgeschlagen: Transferpumpen")
+                if pair.attempts <= MAX_ATTEMPTS and self.journal.observe("live:command:transfer", (monotonic(), service),
+                        f"Live Transferpumpen (Paar): {service}", f"{', '.join(entities)}: {status}. {result}", utc,
+                        "warning" if pair.fault or "fehlgeschlagen" in result else "info") and not self.journal_error:
+                    self.store.async_delay_save(self._journal_data, 10)
+                status = result
+        if pair.fault:
+            status = pair.fault
+        return {a: {"status": status, "entity": e, "enabled": self.config.get(f"live_{a}_enabled", False),
+                    "last_command": pair.last_command, "permit": permits[a][0], "permit_age_s": permits[a][1],
+                    "fault": pair.fault is not None, "label": ROLE_LABELS[a]} for a, e in zip(TRANSFER_PUMPS, entities)}
 
     def _log(self, data, utc):
         changed = self.journal.prune(utc)
@@ -362,7 +402,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
                 strategy["decisions"][k]["age_unconfirmed"]=True
         strategy["decisions"]["wood_pump"].update(state=wood[0], reason=wood[1], detail=wood[2], remaining_s=wood[3])
         wood_status = await self._run_wood(values, wood, utc)
+        transfer_status = await self._run_transfer(values, readings, initializing, utc, strategy, room_fresh)
         live = await self._run_live(values, readings, initializing, utc, strategy, room_fresh)
+        live["modules"].update(transfer_status)
         live["modules"]["wood_pump"] = wood_status
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],

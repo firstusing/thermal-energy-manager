@@ -1,6 +1,6 @@
 """Thermal Energy Manager: simulation and conditional live operation."""
 import logging
-from .const import DOMAIN
+from .const import DOMAIN, TRANSFER_PUMPS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,7 +25,25 @@ async def async_setup_entry(hass, entry):
         # Keep the existing sensors working even if a frontend API changes.
         _LOGGER.exception("TEM-Seitenleiste konnte nicht registriert werden")
     entry.async_on_unload(entry.add_update_listener(_reload))
+    _watch_transfer_pumps(hass, entry, coordinator)
     return True
+
+
+def _watch_transfer_pumps(hass, entry, coordinator):
+    """Check the pair as soon as one pump reports a change instead of at the next 10 s cycle."""
+    from homeassistant.core import callback
+    from homeassistant.helpers.event import async_track_state_change_event
+    entities = [coordinator.config.get(a) for a in TRANSFER_PUMPS]
+    if not all(entities):
+        return
+
+    @callback
+    def changed(event):
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new and (old is None or old.state != new.state):
+            hass.async_create_task(coordinator.async_request_refresh())
+
+    entry.async_on_unload(async_track_state_change_event(hass, entities, changed))
 
 
 async def _reload(hass, entry):
