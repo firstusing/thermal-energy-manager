@@ -1,6 +1,6 @@
 # Thermal Energy Manager (TEM)
 
-**Version 0.4.0 – Simulation / Live**
+**Version 0.4.1 – Simulation / Live**
 
 Native Custom Integration für Home Assistant. Ziel: mehrere Wärmequellen, Speicher und Heizkreise anlagenabhängig koordinieren. Im Modus Simulation werden keine Anlagenaktoren geschaltet. Im Live-Modus kann TEM die ausdrücklich freigegebenen normalen Pumpenregelungen für Solarthermie, Schichtung, Speichertransfer, Heizkreise und die Feststoffpumpe übernehmen, ausschließlich unter unabhängig wirksamer lokaler Schutz- und Ausfallregelung. Öl, Trinkwasser und Wärmepumpe bleiben Modell/Monitoring.
 
@@ -37,7 +37,7 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 
 ### Update von 0.1.0 bis 0.3.0
 
-- Dateien im Repository aktualisieren, eine Version 0.4.0 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
+- Dateien im Repository aktualisieren, eine Version 0.4.1 veröffentlichen, anschließend in HACS aktualisieren und Home Assistant neu starten.
 - Vorhandenen Integrationseintrag nicht löschen. Die bestehenden Sensor-IDs und gespeicherten Zuordnungen bleiben unverändert.
 - Bei Bedarf den Browser neu laden. Unter **Diagnose** die tatsächlichen Messwerte und Entitätszuordnungen prüfen. Älteres Meldealter kann von konstanten Temperaturen oder einer unterbrochenen Übertragung stammen. Nicht als bestätigte Live-Messung Interpretieren. Keine vorhandene Automation deaktivieren.
 - Falls die Seitenleiste nicht sichtbar ist, als Administrator anmelden und die HA-Protokolle auf TEM-Fehler prüfen.
@@ -65,7 +65,7 @@ Die Temperatur-, Zeit- und Volumenvorgaben sind Modellparameter, **keine sichere
 - **Anlagensteuerung (Hauptsystem):** übernimmt Ölheizung mit Legionellenschutz, Transferpumpen, Solar Haus mit Schichtpumpe und Solar Garage von der bisherigen Automation. Sie ersetzt für diese Pumpen die einzelnen Live-Freigaben; eine lokale Reglerfreigabe ist dafür nicht nötig. Siehe [Anlagensteuerung](docs/ANLAGENSTEUERUNG.md).
 - Ohne Anlagensteuerung wird der Ölbrenner nicht geschaltet. Warmwasserzirkulation und Wärmepumpe werden nie geschaltet.
 
-### Normale Startwerte in 0.4.0
+### Normale Startwerte in 0.4.1
 
 | Parameter | Startwert |
 |---|---|
@@ -94,7 +94,7 @@ node --check custom_components/thermal_energy_manager/frontend/panel.js
 node tests/test_frontend.cjs
 ```
 
-Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.4.0 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
+Die Python-Kerntests und der Frontend-Test mit simulierten HA-Snapshots sind lokal ausgeführt. Vollständiger HA-Laufzeittest, visueller Browsertest und HACS-Validierung stehen für 0.4.1 noch aus. Die mitgelieferten GitHub-Actions sind dafür vorbereitet; das ist kein Nachweis bereits erfolgreicher CI.
 
 ## Dokumentation
 

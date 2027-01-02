@@ -1,4 +1,4 @@
-/* Thermal Energy Manager 0.4.0 — only reads the authenticated snapshot. */
+/* Thermal Energy Manager 0.4.1 — only reads the authenticated snapshot. */
 const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const number = (v, digits=1) => typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}) : "—";
 const reading = (v, unit="", digits=1) => typeof v === "number" && Number.isFinite(v) ? `${number(v,digits)}${unit ? " "+unit : ""}` : "—";
@@ -207,10 +207,23 @@ class TEMPanel extends HTMLElement {
     <div class="bottom"><section class="panel"><div class="panel-head"><h2>Pumpen und Aktoren</h2><span class="caption">Gemeldete Zustände</span></div><div class="panel-body pumps">${mapped.map(k=>`<div class="pump-row"><div class="labelgroup">${icon(k==="oil_enable"?"heat":"pump")}<span>${esc(this.label(k))}</span></div>${this.tag(this.val(k))}</div>`).join("")}</div></section>
     <section class="panel"><div class="panel-head"><h2>Letzte Ereignisse</h2><button class="btn" data-action="tab" data-value="log">Protokoll</button></div><div class="panel-body">${this.eventList((this.snapshot.events||[]).slice(0,6))}</div></section></div>`;
   }
+  trialPanel(){
+    const t=this.snapshot.trial;
+    if(!t)return "";
+    const names={oil:"Ölheizung",transfer:"Transferpumpen (Paar)",solar_house:"Solar Haus mit Schichtpumpe",solar_garage:"Solar Garage"};
+    const list=[...(t.deviations||[])].reverse();
+    const rows=Object.entries(t.groups||{}).map(([g,v])=>`<div class="config-row"><span>${esc(names[g]||g)}</span><strong>${esc(number(v.compared_s/3600))} h verglichen · ${esc(v.starts)}× eingeschaltet · ${list.filter(d=>d.group===g).length} Abweichungen</strong></div>`).join("");
+    const items=list.map(d=>{
+      const min=d.end?Math.max(1,Math.round((Date.parse(d.end)-Date.parse(d.start))/60000)):null;
+      const end=d.open?"dauert an":min===null?"Ende unbekannt (Neustart)":`${min} min`;
+      return `<div class="event"><span class="symbol warn">${icon("shield")}</span><div><b>${esc(names[d.group]||d.group)}: TEM wollte ${d.target?"EIN":"AUS"}</b><div class="detail">${esc(d.detail)} · ${esc(end)}</div></div><time>${esc(date(d.start))}</time></div>`;
+    }).join("");
+    return `<section class="panel" style="margin-bottom:14px"><div class="panel-head"><div><h2>Probelauf: Abweichungen</h2><div class="caption">${t.started?`Vergleich seit ${esc(date(t.started))}`:"Noch kein Vergleich"} · Abweichungen ab 150 s · letzte 200</div></div></div><div class="panel-body">${rows}${items||`<div class="empty">${t.started?"Keine Abweichungen.":"Noch keine Daten."}</div>`}</div></section>`;
+  }
   log(){
     const all=this.snapshot.events||[];
     const events=all.filter(e=>this.filter==="all"||(this.filter==="warnings"&&e.level==="warning")||(this.filter==="switch"&&(e.key.startsWith("switch:")||e.key.startsWith("live:")))||(this.filter==="model"&&(["solar_house","solar_garage","garage_release","mode"].includes(e.key)||e.key.startsWith("strategy:"))));
-    return `<section class="panel"><div class="panel-head"><div><h2>Entscheidungsprotokoll</h2><div class="caption">${esc(this.snapshot.event_count)} lokale Einträge · maximal 90 Tage / 10.000 Ereignisse · letzte 200 angezeigt</div></div></div><div class="panel-body"><div class="filters">${[["all","Alle"],["model","Modell"],["warnings","Warnungen"],["switch","Schaltmeldungen"]].map(([k,l])=>`<button class="btn ${this.filter===k?"selected":""}" data-action="filter" data-value="${k}">${l}</button>`).join("")}</div>${this.eventList(events)}</div></section>`;
+    return `${this.trialPanel()}<section class="panel"><div class="panel-head"><div><h2>Entscheidungsprotokoll</h2><div class="caption">${esc(this.snapshot.event_count)} lokale Einträge · maximal 90 Tage / 10.000 Ereignisse · letzte 200 angezeigt</div></div></div><div class="panel-body"><div class="filters">${[["all","Alle"],["model","Modell"],["warnings","Warnungen"],["switch","Schaltmeldungen"]].map(([k,l])=>`<button class="btn ${this.filter===k?"selected":""}" data-action="filter" data-value="${k}">${l}</button>`).join("")}</div>${this.eventList(events)}</div></section>`;
   }
   diagnostics(){
     const d=this.snapshot.data, rows=Object.entries(d.readings||{}).filter(([k,r])=>!r.inactive&&(!k.startsWith("heat_pump_")||d.heat_pump?.enabled));
@@ -247,7 +260,7 @@ class TEMPanel extends HTMLElement {
     const nav=[["overview","Übersicht","grid"],["log","Entscheidungen","list"],["diagnostics","Diagnose","shield"],["config","Konfiguration","setting"]];
     const body=!this.snapshot?'<div class="panel loading">Warte auf TEM-Messwerte …</div>':this.tab==="log"?this.log():this.tab==="diagnostics"?this.diagnostics():this.tab==="config"?this.config():this.overview();
     this.shadowRoot.innerHTML=`<style>${CSS}</style><main class="shell">
-      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.4.0")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
+      <header class="header"><div class="brand"><ha-menu-button></ha-menu-button><div class="mark">${icon("heat")}</div><div><div class="eyebrow">THERMAL ENERGY MANAGER</div><h1>Heizungsmanagement</h1></div></div><div class="header-right"><span class="mode"><span class="dot ${bad?"bad":d?.initializing?"wait":"on"}"></span>${esc(mode)}</span><div class="updated">v${esc(this.snapshot?.version||"0.4.1")}<br>${d?.updated_at?"Stand "+esc(date(d.updated_at)):"Keine Momentaufnahme"}</div><button class="btn" data-action="refresh" aria-label="Momentaufnahme aktualisieren">${icon("refresh")}</button></div></header>
       ${bad?`<div class="global-error"><strong>Aktuelle Daten nicht bestätigt.</strong> ${esc(this.error||"Letzte Koordinator-Aktualisierung fehlgeschlagen.")} ${d?"Die letzte Momentaufnahme wird noch angezeigt.":""}</div>`:""}
       <nav class="tabs" aria-label="TEM Bereiche" role="tablist">${nav.map(([key,label,ic])=>`<button class="nav" role="tab" aria-selected="${this.tab===key}" data-action="tab" data-value="${key}">${icon(ic)}${label}</button>`).join("")}</nav>
       ${body}<div class="foot">Live nur für fachlich freigegebene normale Pumpen · Keine Sicherheitsfreigabe durch TEM</div>

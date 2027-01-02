@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.4.1 – Abweichungsliste für den Probelauf
+
+- Eigene Liste „Probelauf: Abweichungen“ unter Entscheidungen: Beginn, Dauer, Entscheidung und Grund. Andere Protokolleinträge verdrängen sie nicht, ein Neustart löscht sie nicht.
+- Je Gruppe: verglichene Zeit und Zahl der Einschaltungen. So ist zu sehen, was im Probelauf wirklich vorkam.
+- Schaltregeln unverändert.
+
 ## 0.4.0 – Anlagensteuerung als Hauptsystem
 
 - Neue Anlagensteuerung: Ölheizung mit Zeitplan und Legionellenschutz, Transferpumpen als Paar, Solar Haus mit Schichtpumpe, Solar Garage. Regeln wie in der bisherigen Automation.

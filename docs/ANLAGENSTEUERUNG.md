@@ -21,7 +21,7 @@ Die Heizkreispumpen gehören nicht dazu. Fällt Home Assistant aus, behalten die
 
 1. Integrationsoptionen → Betriebsmodus: **Simulation**. Bisherige Automation bleibt **an**.
 2. Integrationsoptionen → Anlagensteuerung: einschalten, bisherige Automation, beide Zeitpläne und den Solltemperatur-Helfer zuordnen.
-3. Einige Tage laufen lassen. Abweichungen stehen unter **Entscheidungen** als „Probelauf …“.
+3. Laufen lassen, möglichst mit Ölstart, Legionellenschutz und Sonne. Abweichungen stehen unter **Entscheidungen** in der Liste „Probelauf: Abweichungen“, dazu je Gruppe die verglichene Zeit und die Zahl der Einschaltungen.
 
 Die Feststoffpumpe ist nicht Teil des Vergleichs: TEM schaltet sie absichtlich verzögert.
 

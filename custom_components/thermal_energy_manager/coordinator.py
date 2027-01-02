@@ -15,6 +15,7 @@ from .grid import grid_power
 from .live import SolarLive, CirculationLive, SOLAR_ROLES
 from .transfer import TransferPair, MAX_ATTEMPTS
 from .plant import PlantControl, GROUPS as PLANT_GROUPS, GROUP_LABELS, TEMPERATURES as PLANT_TEMPERATURES, missing_roles
+from .trial import Trial
 from .wood import WoodPump, WARN_ATTEMPTS
 from .strategy import PlantStrategy, aggregate_demand, LABELS
 from .readings import normalize_reading, AGE_UNCONFIRMED
@@ -38,6 +39,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.transfer = TransferPair()
         self.wood = WoodPump()
         self.plant = PlantControl()
+        self.trial = Trial()
         self.strategy = PlantStrategy()
         self.stopping = False
 
@@ -45,12 +47,13 @@ class ThermalCoordinator(DataUpdateCoordinator):
         try:
             stored = await self.store.async_load()
             self.journal = Journal(stored.get("events", []) if isinstance(stored, dict) else [])
+            self.trial = Trial(stored.get("trial") if isinstance(stored, dict) else None)
         except Exception:
             self.journal_error = "Protokoll konnte nicht geladen werden; bisherige Datei wird nicht überschrieben."
             _LOGGER.exception("TEM-Protokoll konnte nicht geladen werden")
 
     def _journal_data(self):
-        return {"events": list(self.journal.events)}
+        return {"events": list(self.journal.events), "trial": self.trial.data()}
 
     async def async_flush_journal(self):
         if self.journal_error:
@@ -282,6 +285,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             target = result["state"]
             deviation = False
             log_status = None
+            comparing = False
             if block is None:
                 group.deviation_since = None
                 status, command = group.command(target, states, monotonic())
@@ -294,6 +298,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
                 status = block
                 # Without a running automation there is nothing to compare with.
                 if not initializing and self._legacy_running():
+                    comparing = True
                     deviation = group.deviates(target, states, now)
                     log_status = "Probelauf" if block == "Simulation" else block
                     text = "unbekannt" if target is None else "stimmt überein" if all(s is target for s in states) else f"TEM würde {'EIN' if target else 'AUS'} schalten"
@@ -304,6 +309,10 @@ class ThermalCoordinator(DataUpdateCoordinator):
                         self.store.async_delay_save(self._journal_data, 10)
                 else:
                     group.deviation_since = None
+            trial_changed = (self.trial.observe(g, deviation, target, states, result["detail"], now, utc)
+                             if comparing else self.trial.pause(g, utc))
+            if trial_changed and not self.journal_error:
+                self.store.async_delay_save(self._journal_data, 10)
             modules[f"plant_{g}"] = {"status": status, "detail": result["detail"], "entity": ", ".join(e or "nicht zugeordnet" for e in entities),
                                      "enabled": True, "last_command": group.last_command, "permit": None, "permit_age_s": None,
                                      "remaining_s": result["remaining_s"], "fault": bool(group.fault) or deviation,

@@ -53,6 +53,7 @@ def websocket_snapshot(hass, connection, msg):
         "roles": {"temperature": (*TEMPERATURE_ROLES,*TARGET_ROLES), "actor": ACTOR_ROLES,
                   "binary": (*BINARY_ROLES,*DEMAND_ROLES,*SCHEDULE_ROLES), "power": POWER_ROLES},
         "events": coordinator.journal.recent(200),
+        "trial": coordinator.trial.data() if coordinator.config["plant_control_enabled"] else None,
         "event_count": len(coordinator.journal.events),
         "journal_error": coordinator.journal_error,
     })

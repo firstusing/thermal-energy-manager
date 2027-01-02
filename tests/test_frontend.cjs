@@ -66,6 +66,9 @@ snapshot.data.live.modules.plant_oil={label:"Ölheizung",status:"Probelauf – s
 assert.match(panel.shadowRoot.innerHTML,/Probelauf – stimmt überein/);
 assert.match(panel.shadowRoot.innerHTML,/Aus: Feststoff aktiv\./);
 assert.match(panel.shadowRoot.innerHTML,/Niemand steuert die Anlage/);
+snapshot.trial={started:"2027-01-02T15:19:13+00:00",groups:{oil:{compared_s:7200,starts:2}},deviations:[{group:"oil",start:"2027-01-02T16:00:00+00:00",end:"2027-01-02T16:10:00+00:00",target:true,detail:"<b>Ein</b>",open:false},{group:"transfer",start:"2027-01-02T17:00:00+00:00",end:null,target:false,detail:"x",open:true}]};
+{const html=panel.trialPanel();assert.match(html,/2,0 h verglichen · 2× eingeschaltet · 1 Abweichungen/);assert.match(html,/Ölheizung: TEM wollte EIN/);assert.match(html,/10 min/);assert.match(html,/dauert an/);assert.doesNotMatch(html,/<b>Ein<\/b>/);assert.ok(panel.log().includes("Probelauf: Abweichungen"));}
+snapshot.trial=null;assert.equal(panel.trialPanel(),"");
 snapshot.data.plant_unattended=false;snapshot.data.live.mode="read_only";panel.render();
 assert.doesNotMatch(panel.shadowRoot.innerHTML,/Niemand steuert die Anlage/);
 assert.match(panel.shadowRoot.innerHTML,/Keine TEM-Schaltbefehle/);

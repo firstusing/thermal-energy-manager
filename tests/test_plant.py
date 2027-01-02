@@ -1,9 +1,12 @@
 """Plant control against an independent copy of the former automation. Fictional entities only."""
+from datetime import datetime, timezone
 import itertools
+import json
 import unittest
 from unittest.mock import AsyncMock
 from custom_components.thermal_energy_manager.const import DEFAULTS
 from custom_components.thermal_energy_manager.plant import ACTORS, GROUPS, PlantControl, TEMPERATURES, missing_roles
+from custom_components.thermal_energy_manager.trial import Trial
 from tests.test_coordinator_preview import ThermalCoordinator, reported, stub
 
 BASE = dict(cellar_upper=50, cellar_lower=48, garage_upper=45, garage_lower=40, collector_house=10, collector_garage=10)
@@ -203,6 +206,50 @@ class PlantCoordinator(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(d["live"]["modules"]["plant_oil"]["fault"])
         self.assertEqual([e["key"] for e in c.journal.events if "Abweichung:" in e["detail"]], ["plant:compare:oil"])
         c.hass.services.async_call.assert_not_awaited()
+
+    async def test_trial_list_survives_restart_and_busy_journal(self):
+        c, st = self.make("read_only", "on")
+        await c._async_update_data()
+        c.plant.groups["oil"].deviation_since -= 150
+        await c._async_update_data()
+        await c._async_update_data()
+        data = c.trial.data()
+        self.assertEqual([(d["group"], d["target"], d["open"]) for d in data["deviations"]], [("oil", True, True)])
+        st["switch.oil_enable"] = reported("on", None, 0)
+        await c._async_update_data()
+        data = c._journal_data()["trial"]
+        self.assertFalse(data["deviations"][0]["open"])
+        self.assertIsNotNone(data["deviations"][0]["end"])
+        self.assertEqual(data["groups"]["oil"]["starts"], 1)
+        fresh, _ = self.make("read_only", "on")
+        fresh.store = stub(async_load=AsyncMock(return_value=json.loads(json.dumps(c._journal_data()))))
+        await fresh.async_load_journal()
+        self.assertEqual(fresh.trial.data(), data)
+
+    async def test_trial_stops_when_tem_takes_over(self):
+        c, st = self.make("live", "on")
+        await c._async_update_data()
+        c.plant.groups["oil"].deviation_since -= 150
+        await c._async_update_data()
+        c.hass.services.async_call.assert_not_awaited()
+        st["automation.old"] = reported("off", None, 0)
+        await c._async_update_data()
+        self.assertFalse(c.trial.data()["deviations"][0]["open"])
+        self.assertEqual(self.on(st), {"oil_enable"})
+
+    def test_trial_data_is_checked_and_bounded(self):
+        for bad in (None, [], {"deviations": 5, "groups": [], "started": 3}, {"deviations": [None, {"group": "x"}], "groups": {"oil": 1}}):
+            self.assertEqual(Trial(bad).data()["deviations"], [])
+        t, utc = Trial(), datetime(2027, 1, 2, tzinfo=timezone.utc)
+        for i in range(500):
+            t.observe("oil", i % 2 == 0, True, [False], "x", i*10, utc)
+        self.assertEqual(len(t.data()["deviations"]), 200)
+        self.assertEqual(t.data()["groups"]["oil"]["compared_s"], 4990)
+        t.observe("oil", False, None, [None], "x", 9000, utc)
+        self.assertEqual(t.data()["groups"]["oil"]["compared_s"], 4990)
+        t.observe("oil", True, True, [False], "x", 9010, utc)
+        entry = Trial(json.loads(json.dumps(t.data()))).data()["deviations"][-1]
+        self.assertEqual((entry["open"], entry["end"]), (False, None))
 
     async def test_nobody_in_charge_is_reported(self):
         c, st = self.make("read_only", "off")
