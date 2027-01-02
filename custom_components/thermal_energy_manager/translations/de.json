@@ -120,7 +120,15 @@
           "live_wood_pump_confirmed": "Feststoffpumpe: lokale Notfallschaltung ohne HA/WLAN getestet, keine andere Steuerung aktiv",
           "wood_start_s": "Feststoffpumpe: Einschaltverzögerung (s, max. 120)",
           "wood_min_run_s": "Feststoffpumpe: Mindestlaufzeit (s)",
-          "wood_stop_s": "Feststoffpumpe: Ausschaltverzögerung nach Kontakt AUS (s)"
+          "wood_stop_s": "Feststoffpumpe: Ausschaltverzögerung nach Kontakt AUS (s)",
+          "plant_control_enabled": "Anlagensteuerung verwenden (Simulation = Probelauf)",
+          "legacy_controller": "Bisherige Heizungs-Automation (TEM schaltet nur, wenn sie aus ist)",
+          "oil_schedule": "Zeitplan Ölheizung (leer = Heizzeitfenster)",
+          "disinfection_schedule": "Zeitplan Legionellenschutz",
+          "notify_targets": "Meldung nach Legionellenschutz an",
+          "oil_lower_start": "Öl startet, wenn Keller unten kälter ist als (°C)",
+          "disinfection_temp": "Legionellenschutz: Zieltemperatur Keller (°C)",
+          "plant_stale_s": "Anlagensteuerung: Messwert gilt als fehlend nach (s)"
         }
       }
     },
@@ -137,7 +145,7 @@
     "step": {
       "init": {
         "title": "Konfiguration",
-        "description": "Wähle einen Bereich. Änderungen betreffen nur die lesende Simulation.",
+        "description": "Wähle einen Bereich.",
         "menu_options": {
           "storage": "Speicher und Transfer",
           "solar": "Solarthermie",
@@ -149,7 +157,8 @@
           "operation": "Betriebsmodus",
           "live_control": "Live-Freigaben Solarthermie",
           "live_circulation": "Live-Freigaben Speicher und Heizkreise",
-          "live_wood": "Live-Freigabe Feststoffpumpe"
+          "live_wood": "Live-Freigabe Feststoffpumpe",
+          "plant_control": "Anlagensteuerung (Hauptsystem)"
         }
       },
       "storage": {
@@ -332,12 +341,28 @@
           "wood_min_run_s": "Feststoffpumpe: Mindestlaufzeit (s)",
           "wood_stop_s": "Feststoffpumpe: Ausschaltverzögerung nach Kontakt AUS (s)"
         }
+      },
+      "plant_control": {
+        "title": "Anlagensteuerung (Hauptsystem)",
+        "description": "TEM übernimmt Ölheizung mit Legionellenschutz, Transferpumpen, Solar Haus mit Schichtpumpe und Solar Garage. In der Simulation läuft ein Probelauf: TEM vergleicht sich mit der bisherigen Automation und protokolliert Abweichungen. Geschaltet wird erst im Modus Live, mit freigegebener Feststoffpumpe und ausgeschalteter bisheriger Automation. Siehe docs/ANLAGENSTEUERUNG.md.",
+        "data": {
+          "plant_control_enabled": "Anlagensteuerung verwenden (Simulation = Probelauf)",
+          "legacy_controller": "Bisherige Heizungs-Automation (TEM schaltet nur, wenn sie aus ist)",
+          "oil_schedule": "Zeitplan Ölheizung (leer = Heizzeitfenster)",
+          "disinfection_schedule": "Zeitplan Legionellenschutz",
+          "notify_targets": "Meldung nach Legionellenschutz an",
+          "oil_lower_start": "Öl startet, wenn Keller unten kälter ist als (°C)",
+          "disinfection_temp": "Legionellenschutz: Zieltemperatur Keller (°C)",
+          "plant_stale_s": "Anlagensteuerung: Messwert gilt als fehlend nach (s)",
+          "heating_storage_target": "Heizwasser-Solltemperatur (vorhandener HA-Helfer)"
+        }
       }
     },
     "error": {
       "hysteresis": "Die Einschaltschwelle muss über der Ausschaltschwelle liegen.",
       "ct_required": "Bitte den bidirektionalen CT-Sensor zuordnen.",
-      "distinct_meter": "Für den Modus mit zwei Sensoren müssen unterschiedliche Entitäten verwendet werden."
+      "distinct_meter": "Für den Modus mit zwei Sensoren müssen unterschiedliche Entitäten verwendet werden.",
+      "plant_roles": "Es fehlen Zuordnungen: alle Pumpen, Ölheizung, Feststoffkontakt, Keller-, Garagen- und Kollektortemperaturen sowie die bisherige Automation. Jeder Schalter darf nur einmal vorkommen."
     }
   }
 }

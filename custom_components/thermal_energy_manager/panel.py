@@ -6,7 +6,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
 
-from .const import DOMAIN, PANEL_PATH, VERSION, ROLE_LABELS, TEMPERATURE_ROLES, ACTOR_ROLES, BINARY_ROLES, POWER_ROLES, DEMAND_ROLES, TARGET_ROLES
+from .const import DOMAIN, PANEL_PATH, VERSION, ROLE_LABELS, TEMPERATURE_ROLES, ACTOR_ROLES, BINARY_ROLES, POWER_ROLES, DEMAND_ROLES, TARGET_ROLES, SCHEDULE_ROLES
 
 STATIC_URL = "/api/thermal_energy_manager/static"
 
@@ -51,7 +51,7 @@ def websocket_snapshot(hass, connection, msg):
         "settings": coordinator.config,
         "labels": ROLE_LABELS,
         "roles": {"temperature": (*TEMPERATURE_ROLES,*TARGET_ROLES), "actor": ACTOR_ROLES,
-                  "binary": (*BINARY_ROLES,*DEMAND_ROLES), "power": POWER_ROLES},
+                  "binary": (*BINARY_ROLES,*DEMAND_ROLES,*SCHEDULE_ROLES), "power": POWER_ROLES},
         "events": coordinator.journal.recent(200),
         "event_count": len(coordinator.journal.events),
         "journal_error": coordinator.journal_error,
