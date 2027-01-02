@@ -8,12 +8,13 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, TRANSFER_PUMPS
+from .const import DOMAIN, TEMPERATURE_ROLES, BINARY_ROLES, ACTOR_ROLES, POWER_ROLES, DEFAULTS, ROLE_LABELS, HEAT_PUMP_ROLES, LIVE_CHANNELS, resolved_config, DEMAND_ROLES, TARGET_ROLES, NORMAL_LIVE_ACTORS, TRANSFER_PUMPS, SCHEDULE_ROLES
 from .core import Differential, StorageRelease, estimated_energy, finite_number
 from .journal import Journal
 from .grid import grid_power
 from .live import SolarLive, CirculationLive, SOLAR_ROLES
 from .transfer import TransferPair, MAX_ATTEMPTS
+from .plant import PlantControl, GROUPS as PLANT_GROUPS, GROUP_LABELS, TEMPERATURES as PLANT_TEMPERATURES, missing_roles
 from .wood import WoodPump, WARN_ATTEMPTS
 from .strategy import PlantStrategy, aggregate_demand, LABELS
 from .readings import normalize_reading, AGE_UNCONFIRMED
@@ -36,6 +37,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         self.normal_live = {a:CirculationLive(a) for a in NORMAL_LIVE_ACTORS if a not in TRANSFER_PUMPS}
         self.transfer = TransferPair()
         self.wood = WoodPump()
+        self.plant = PlantControl()
         self.strategy = PlantStrategy()
         self.stopping = False
 
@@ -115,6 +117,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
         statuses = {}
         for c, controller in {**self.live, **self.normal_live}.items():
             solar=c in LIVE_CHANNELS
+            if self.config["plant_control_enabled"] and (solar or c == "layer_pump"):
+                controller.suspend()
+                continue  # switched by plant.py
             actor = f"{c}_solar_pump" if solar else c
             p = f"live_{c}_"
             permit, _, permit_detail = self.read(p+"permit", "binary", utc)
@@ -167,6 +172,9 @@ class ThermalCoordinator(DataUpdateCoordinator):
         if not self._live_allowed():
             self.wood.clear_pending()
             status, target = "Simulation – keine Schaltung", None
+        elif self._legacy_running():
+            self.wood.clear_pending()
+            status, target = "Gesperrt: bisherige Automation ist noch eingeschaltet", None
         else:
             status, target = self.wood.plan(self.config, monotonic(), desired, pump, detail)
         entity = self.config.get("wood_pump")
@@ -239,6 +247,104 @@ class ThermalCoordinator(DataUpdateCoordinator):
                     "last_command": pair.last_command, "permit": permits[a][0], "permit_age_s": permits[a][1],
                     "fault": pair.fault is not None, "label": ROLE_LABELS[a]} for a, e in zip(TRANSFER_PUMPS, entities)}
 
+    def _legacy_running(self):
+        """Anything but a clear off counts as running; a removed automation does not."""
+        entity = self.config.get("legacy_controller")
+        state = self.hass.states.get(entity) if entity else None
+        return state is not None and state.state != "off"
+
+    def _plant_block(self, initializing):
+        """Reason why plant control must not switch, or None."""
+        if not self._live_allowed():
+            return "Simulation"
+        if missing_roles(self.config):
+            return "Gesperrt: Zuordnungen der Anlagensteuerung fehlen"
+        if not (self.config["live_wood_pump_enabled"] and self.config["live_wood_pump_confirmed"]):
+            return "Gesperrt: Feststoffpumpe ist nicht für Live freigegeben"
+        if self._legacy_running():
+            return "Gesperrt: bisherige Automation ist noch eingeschaltet"
+        if initializing:
+            return "Initialisierung – keine Schaltung"
+        return None
+
+    async def _run_plant(self, values, readings, initializing, utc, now, hour):
+        """Compare with the former automation, or switch once TEM is in charge."""
+        ages = {k: readings[k]["age_s"] for k in PLANT_TEMPERATURES}
+        plan = self.plant.evaluate(self.config, now, hour, values, ages)
+        block = self._plant_block(initializing)
+        if block is None and self.plant.disinfection_done(self.config, values, ages):
+            await self._notify_disinfection(utc)
+        modules = {}
+        for g, actors in PLANT_GROUPS.items():
+            group, result = self.plant.groups[g], plan[g]
+            states = self.plant.states(g, values)
+            entities = [self.config.get(a) for a in actors]
+            target = result["state"]
+            deviation = False
+            log_status = None
+            if block is None:
+                group.deviation_since = None
+                status, command = group.command(target, states, monotonic())
+                if command is not None:
+                    status = await self._switch_group(g, group, entities, states, command, result["detail"], utc)
+                if group.fault:
+                    status = group.fault
+            else:
+                group.clear()
+                status = block
+                # Without a running automation there is nothing to compare with.
+                if not initializing and self._legacy_running():
+                    deviation = group.deviates(target, states, now)
+                    log_status = "Probelauf" if block == "Simulation" else block
+                    text = "unbekannt" if target is None else "stimmt überein" if all(s is target for s in states) else f"TEM würde {'EIN' if target else 'AUS'} schalten"
+                    status = f"Probelauf – {text}" if block == "Simulation" else f"{block}; {text}"
+                    if self.journal.observe(f"plant:compare:{g}", (deviation, target if deviation else None),
+                            f"Probelauf {GROUP_LABELS[g]}", f"Abweichung: {text}. {result['detail']}" if deviation else "Keine andauernde Abweichung.", utc,
+                            "warning" if deviation else "info") and not self.journal_error:
+                        self.store.async_delay_save(self._journal_data, 10)
+                else:
+                    group.deviation_since = None
+            modules[f"plant_{g}"] = {"status": status, "detail": result["detail"], "entity": ", ".join(e or "nicht zugeordnet" for e in entities),
+                                     "enabled": True, "last_command": group.last_command, "permit": None, "permit_age_s": None,
+                                     "remaining_s": result["remaining_s"], "fault": bool(group.fault) or deviation,
+                                     "log_status": log_status or status, "label": GROUP_LABELS[g]}
+        unattended = block is not None and not initializing and not self._legacy_running()
+        return plan, modules, unattended
+
+    async def _switch_group(self, g, group, entities, states, target, detail, utc):
+        service = "turn_on" if target else "turn_off"
+        current = [self.hass.states.get(e) for e in entities]
+        contact = self.hass.states.get(self.config["wood_active"])
+        if any(not c or c.state != ("on" if s else "off") for c, s in zip(current, states)) or self._legacy_running() or (
+                g == "oil" and target and (not contact or contact.state != "off")):
+            return "Zustand seit Berechnung geändert – neue Prüfung im nächsten Zyklus"
+        group.sent(target, monotonic())
+        status = "Schaltbefehl gesendet – warte auf HA-Schaltmeldung"
+        try:
+            await asyncio.wait_for(self.hass.services.async_call(
+                "switch", service, {"entity_id": entities}, blocking=True), timeout=5)
+        except Exception:
+            status = "Schaltbefehl fehlgeschlagen – wird wiederholt"
+            _LOGGER.exception("TEM Live-Schaltung fehlgeschlagen: %s", g)
+        if group.attempts <= WARN_ATTEMPTS and self.journal.observe(f"live:command:plant_{g}", (monotonic(), service),
+                f"Live {GROUP_LABELS[g]}: {service}", f"{detail} {status}", utc,
+                "warning" if group.fault or "fehlgeschlagen" in status else "info") and not self.journal_error:
+            self.store.async_delay_save(self._journal_data, 10)
+        return status
+
+    async def _notify_disinfection(self, utc):
+        message = f"Beide Speichersensoren haben {self.config['disinfection_temp']:g} °C erreicht."
+        if self.journal.observe("plant:disinfection", monotonic(), "Legionellenschutz", message, utc, "info") and not self.journal_error:
+            self.store.async_delay_save(self._journal_data, 10)
+        targets = self.config.get("notify_targets")
+        if not targets:
+            return
+        try:
+            await asyncio.wait_for(self.hass.services.async_call("notify", "send_message",
+                {"entity_id": targets, "title": "Legionellen-Schutz", "message": message}, blocking=True), timeout=5)
+        except Exception:
+            _LOGGER.exception("TEM-Meldung zum Legionellenschutz fehlgeschlagen")
+
     def _log(self, data, utc):
         changed = self.journal.prune(utc)
         def observe(key, fp, title, detail, level="info"):
@@ -247,9 +353,14 @@ class ThermalCoordinator(DataUpdateCoordinator):
         live = data["live"]
         mode = "Initialisierung" if data["initializing"] else "Live" if live["mode"] == "live" else "Simulation"
         observe("mode", (data["initializing"], live["mode"]), "Betriebsmodus", mode)
+        if data["plant_unattended"] or "plant:unattended" in self.journal.previous:
+            observe("plant:unattended", data["plant_unattended"], "Anlagensteuerung",
+                    "Niemand steuert die Anlage: bisherige Automation ist aus und TEM schaltet nicht." if data["plant_unattended"]
+                    else "Die Anlage wird wieder gesteuert.", "warning" if data["plant_unattended"] else "info")
         for channel, result in live["modules"].items():
-            observe(f"live:status:{channel}", result["status"], f"Live {result.get('label',channel)}", result["status"],
-                    "warning" if result["fault"] else "info")
+            text = result.get("log_status", result["status"])
+            observe(f"live:status:{channel}", text, f"Live {result.get('label',channel)}", text,
+                    "warning" if result["fault"] and "log_status" not in result or text.startswith("Schaltmeldung fehlt") else "info")
         observe("grid:status", (data["grid"]["mode"], data["grid"]["positive_direction"], data["grid"]["status"]),
                 "Netzleistungsmessung", data["grid"]["status"])
         for key in ("solar_house", "solar_garage", "garage_release"):
@@ -260,7 +371,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             observe(key, (status["state"], status["reason"], status.get("age_unconfirmed")), f"{label} – Modellentscheidung",
                     status["detail"], "info")
         for key,status in data["strategy"]["decisions"].items():
-            observe(f"strategy:{key}", (status["state"],status["reason"],status["detail"]),
+            observe(f"strategy:{key}", (status["state"],status["reason"],None if status["reason"] == "plant" else status["detail"]),
                     f"{LABELS[key]} – Modell", status["detail"])
         for role, quality in data["quality"].items():
             if not data["readings"][role]["entity"]:
@@ -298,7 +409,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
         now = monotonic()
         utc = dt_util.utcnow()
         values, quality, readings = {}, {}, {}
-        for roles, kind in (((*TEMPERATURE_ROLES, *TARGET_ROLES), "temperature"), ((*BINARY_ROLES, *DEMAND_ROLES), "binary"),
+        for roles, kind in (((*TEMPERATURE_ROLES, *TARGET_ROLES), "temperature"), ((*BINARY_ROLES, *DEMAND_ROLES, *SCHEDULE_ROLES), "binary"),
                             (ACTOR_ROLES, "switch"), (POWER_ROLES, "power")):
             for role in roles:
                 values[role], quality[role], readings[role] = self.read(role, "signed_power" if role == "grid_signed" else kind, utc)
@@ -402,9 +513,22 @@ class ThermalCoordinator(DataUpdateCoordinator):
                 strategy["decisions"][k]["age_unconfirmed"]=True
         strategy["decisions"]["wood_pump"].update(state=wood[0], reason=wood[1], detail=wood[2], remaining_s=wood[3])
         wood_status = await self._run_wood(values, wood, utc)
-        transfer_status = await self._run_transfer(values, readings, initializing, utc, strategy, room_fresh)
+        plant_modules, unattended = {}, False
+        if cfg["plant_control_enabled"]:
+            self.transfer.suspend()
+            transfer_status = {}
+            plan, plant_modules, unattended = await self._run_plant(values, readings, initializing, utc, now, local.hour)
+            for g, actors in PLANT_GROUPS.items():
+                for a in actors:
+                    if a not in strategy["decisions"]:
+                        continue  # solar has its own model entry
+                    strategy["decisions"][a] = {"state": None if initializing else plan[g]["state"], "reason": "plant", "detail": plan[g]["detail"],
+                                                "remaining_s": plan[g]["remaining_s"], "age_unconfirmed": False, "roles": []}
+        else:
+            transfer_status = await self._run_transfer(values, readings, initializing, utc, strategy, room_fresh)
         live = await self._run_live(values, readings, initializing, utc, strategy, room_fresh)
         live["modules"].update(transfer_status)
+        live["modules"] = {**plant_modules, **live["modules"]}
         live["modules"]["wood_pump"] = wood_status
         hp = {"enabled": cfg["heat_pump_enabled"], "running": values["heat_pump_running"],
               "enable": values["heat_pump_enable"], "electric_w": values["heat_pump_electric"],
@@ -421,7 +545,7 @@ class ThermalCoordinator(DataUpdateCoordinator):
             "solar_house_demand": demands["house"], "solar_garage_demand": demands["garage"],
             "garage_release": release, "garage_energy": energy, "grid_surplus": surplus, "decisions": decisions,
             "grid": grid, "grid_import_power": grid["import_w"], "grid_export_power": grid["export_w"],
-            "grid_net_power": grid["net_w"], "live": live, "strategy": strategy,
+            "grid_net_power": grid["net_w"], "live": live, "strategy": strategy, "plant_unattended": unattended,
             "warnings": warning, "invalid": invalid, "age_warnings": age_warnings,
             "heat_pump": hp, "updated_at": utc.isoformat(),
         }
